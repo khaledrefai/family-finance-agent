@@ -1,0 +1,48 @@
+name: Reset demo family
+
+# For the championship judges: every night at 03:00 Dubai time (23:00 UTC) the demo family (sara, omar, layla,
+# adam) goes back to its starting state, so each judge finds the story the demo video shows, whatever the judge
+# before them approved or changed. New families that signed up are not touched.
+# Off until the GitHub variable DEMO_NIGHTLY_RESET is "on" (Settings > Environments > production > Variables),
+# so it never wipes your own testing by surprise. Run it by hand any time from the Actions tab.
+on:
+  schedule:
+    - cron: "0 23 * * *"
+  workflow_dispatch:
+
+concurrency:
+  group: deploy-vps
+  cancel-in-progress: false
+
+jobs:
+  reset:
+    if: github.event_name == 'workflow_dispatch' || vars.DEMO_NIGHTLY_RESET == 'on'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    environment: production
+    env:
+      VPS_HOST: ${{ secrets.VPS_HOST || vars.VPS_HOST }}
+      VPS_USER: ${{ secrets.VPS_USER || vars.VPS_USER }}
+      VPS_PORT: ${{ secrets.VPS_PORT || vars.VPS_PORT || '22' }}
+    steps:
+      - name: Set up SSH
+        env:
+          VPS_SSH_KEY: ${{ secrets.VPS_SSH_KEY || vars.VPS_SSH_KEY }}
+        run: |
+          for v in VPS_HOST VPS_USER VPS_SSH_KEY; do
+            if [ -z "${!v}" ]; then echo "::error::$v is not set in the production environment"; exit 1; fi
+          done
+          mkdir -p ~/.ssh && chmod 700 ~/.ssh
+          printf '%s\n' "$VPS_SSH_KEY" > ~/.ssh/id_vps && chmod 600 ~/.ssh/id_vps
+          ssh-keyscan -p "$VPS_PORT" -H "$VPS_HOST" >> ~/.ssh/known_hosts 2>/dev/null
+          cat > ~/.ssh/config <<EOF
+          Host vps
+            HostName $VPS_HOST
+            User $VPS_USER
+            Port $VPS_PORT
+            IdentityFile ~/.ssh/id_vps
+          EOF
+
+      - name: Reset the demo family
+        run: ssh vps "cd ~/ffa/current && COMPOSE_PROJECT_NAME=ffa ./deploy.sh reseed"
+        # deploy.sh reseed replays core/src/main/resources/db/seed/R__demo_family.sql, which only touches the demo family
