@@ -37,7 +37,7 @@ SCHEMA = {
 }
 
 _OUTING_WORDS = re.compile(
-    r"\b(outings?|day out|days out|things to do|what to do|where to go|go out|going out|family fun|"
+    r"\b(outings?|day out|days out|things to do|what to do|where to go|where can we go|go out|going out|family fun|"
     r"weekend plans?|fun for the (kids|family)|cheaper (places|fun|entertainment)|entertainment ideas|"
     r"(plan|cheaper|free) (activities|weekends?))\b", re.I)
 _THIS = re.compile(r"\b(this (weekend|week|month|saturday|sunday|friday)|today|tomorrow|tonight)\b", re.I)

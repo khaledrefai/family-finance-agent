@@ -134,6 +134,13 @@ Approving a child's request now pays for it from their demo wallet when it holds
 - `agents`: `pytest`.
 - `web`: TypeScript type check.
 
+- Agent eval cases (`agents/evals/`): the agents' reading steps against 46 written cases, results in
+  [docs/test-results.md](docs/test-results.md). `./deploy.sh evals --llm` runs them with Claude too and prints tokens and cost.
+- Live agent metrics: `./deploy.sh metrics` on the server reads the agent-run log (runs, success, Claude share, time,
+  cost per run, what parents approved). The championship Agent Card answers are in [docs/agent-card.md](docs/agent-card.md).
+- For judges: set the GitHub variable `DEMO_NIGHTLY_RESET=on` and the demo family resets every night at 03:00 Dubai
+  (`.github/workflows/reset-demo.yml`; run it by hand from Actions any time).
+
 The permission rule "a child can never approve their own request" is tested three ways:
 1. `ApprovalPolicyTest`: the pure Java rule, every role and status combination.
 2. `RequestApprovalIntegrationTest`: through the real HTTP API with real logins.

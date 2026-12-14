@@ -1,0 +1,57 @@
+{
+  "_about": "Test cases for the agents' reading steps. 'expect' is what a person would want, written before the run. A case that fails stays here: it is the evidence of what the agent still gets wrong.",
+  "route": [
+    {"role": "PARENT", "text": "Where did Layla's money go this month?", "expect": "bookkeeper"},
+    {"role": "PARENT", "text": "What did Adam spend on snacks?", "expect": "bookkeeper"},
+    {"role": "CHILD",  "text": "12 dirhams shawarma", "expect": "bookkeeper"},
+    {"role": "CHILD",  "text": "juice 3.50 at the canteen", "expect": "bookkeeper"},
+    {"role": "PARENT", "text": "Any duplicate charges on my card?", "expect": "bookkeeper"},
+    {"role": "PARENT", "text": "I uploaded the bank statement", "expect": "bookkeeper"},
+    {"role": "PARENT", "text": "No peanuts for Adam", "expect": "gatekeeper"},
+    {"role": "PARENT", "text": "Layla: snacks up to AED 50 a month", "expect": "gatekeeper"},
+    {"role": "CHILD",  "text": "Can I buy headphones for AED 300?", "expect": "gatekeeper"},
+    {"role": "PARENT", "text": "Can we afford a AED 2,000 sofa?", "expect": "gatekeeper"},
+    {"role": "CHILD",  "text": "I want a LEGO set", "expect": "gatekeeper"},
+    {"role": "PARENT", "text": "compare prices for an air fryer", "expect": "shopper"},
+    {"role": "PARENT", "text": "how much is the Sony WH-CH720N", "expect": "shopper"},
+    {"role": "PARENT", "text": "Make our plan for this month", "expect": "planner"},
+    {"role": "PARENT", "text": "Plan our dinners this week", "expect": "planner"},
+    {"role": "PARENT", "text": "AED 1,000 a month at 6% for 15 years", "expect": "planner"},
+    {"role": "PARENT", "text": "Should we buy gold or invest for 10 years?", "expect": "planner"},
+    {"role": "PARENT", "text": "Plan cheaper family outings for next month", "expect": "planner"},
+    {"role": "PARENT", "text": "Where can we go this weekend that's cheap?", "expect": "planner"},
+    {"role": "CHILD",  "text": "I want to start a saving challenge", "expect": "coach"}
+  ],
+  "spend": [
+    {"text": "12 dirhams shawarma", "expect": [{"amount": "12", "category": "EATING_OUT"}]},
+    {"text": "juice 3.50 at the canteen", "expect": [{"amount": "3.50", "category": "SCHOOL_CANTEEN"}]},
+    {"text": "12 dirhams shawarma and juice 3.50 at the canteen", "expect": [{"amount": "12"}, {"amount": "3.50"}]},
+    {"text": "sandwich and juice for 9", "expect": [{"amount": "9"}]},
+    {"text": "spent 25 on a book yesterday", "expect": [{"amount": "25"}]},
+    {"text": "AED 40 roblox gift card", "expect": [{"amount": "40", "category": "IN_GAME_PURCHASES"}]},
+    {"text": "bought stickers 5 aed and a pen for 4", "expect": [{"amount": "5"}, {"amount": "4"}]},
+    {"text": "I had karak", "expect": []}
+  ],
+  "rule": [
+    {"text": "No peanuts for Adam", "expect": {"kind": "BLOCK_ALLERGEN", "child": "Adam", "allergen": "PEANUT"}},
+    {"text": "Adam is allergic to peanuts", "expect": {"kind": "BLOCK_ALLERGEN", "child": "Adam", "allergen": "PEANUT"}},
+    {"text": "Layla: snacks up to AED 50 a month", "expect": {"kind": "CATEGORY_LIMIT", "child": "Layla", "limit": "50", "weekly": false}},
+    {"text": "Adam can spend 20 AED a week on snacks", "expect": {"kind": "CATEGORY_LIMIT", "child": "Adam", "limit": "20", "weekly": true}},
+    {"text": "Anything over AED 100 needs a parent", "expect": {"kind": "APPROVAL_LIMIT", "child": null, "limit": "100"}},
+    {"text": "Layla can't spend more than 300 AED a month", "expect": {"kind": "MONTHLY_CAP", "child": "Layla", "limit": "300"}},
+    {"text": "No in-game purchases for Adam", "expect": {"kind": "BLOCK_CATEGORY", "child": "Adam", "category": "IN_GAME_PURCHASES"}},
+    {"text": "Never let the kids buy energy drinks", "expect": {"kind": "BLOCK_CATEGORY", "child": null, "category": "SUGARY_DRINKS"}},
+    {"text": "Be careful with money", "expect": null},
+    {"text": "Layla gets 50 more than Adam each month", "expect": null}
+  ],
+  "intent": [
+    {"text": "wireless headphones", "expect": {"query_has": "headphones", "brand": null, "model": null}},
+    {"text": "Sony WH-CH720N headphones", "expect": {"query_has": "headphones", "brand": "Sony", "model": "WH-CH720N"}},
+    {"text": "I want an air fryer", "expect": {"query_has": "air fryer", "brand": null, "model": null}},
+    {"text": "can I get a Nintendo Switch game for 200 AED", "expect": {"query_has": "switch game", "brand": "Nintendo"}},
+    {"text": "a 128GB Samsung tablet", "expect": {"query_has": "tablet", "brand": "Samsung", "model": null}},
+    {"text": "LEGO 42151 Bugatti", "expect": {"query_has": "bugatti", "brand": "LEGO", "model": "42151"}},
+    {"text": "how much is a Stanley cup", "expect": {"query_has": "stanley cup", "brand": "Stanley"}},
+    {"text": "compare prices for running shoes", "expect": {"query_has": "running shoes", "brand": null, "model": null}}
+  ]
+}

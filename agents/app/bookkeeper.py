@@ -19,7 +19,7 @@ UAE = ZoneInfo("Asia/Dubai")
 _MONTHS = ["january", "february", "march", "april", "may", "june", "july", "august", "september", "october",
            "november", "december"]
 
-_QUESTION = re.compile(r"\bwhere\b.*\b(money|spend|spent|go|went)\b|\bwhat did\b.*\b(spend|buy|bought)\b|"
+_QUESTION = re.compile(r"\bwhere\b.*\b(money|spend|spent)\b|\bwhere (did|does|do)\b.*\b(go|went)\b|\bwhat did\b.*\b(spend|buy|bought)\b|"
                        r"\bspending\b|\bspent\b.*\?|\bmoney go\b|\bmoney went\b", re.I)
 
 
