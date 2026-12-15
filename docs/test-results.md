@@ -1,16 +1,23 @@
 # Agent test results
 
-Run on 14 Dec 2026, rule-based readers (the path that answers when Claude is off, slow or wrong).
+Run on 15 Dec 2026, rule-based readers (the path that answers when Claude is off, slow or wrong).
 Run it again with `cd agents && python -m evals.run` (add `--llm` with a Claude key to test Claude too;
 on the server: `./deploy.sh evals --llm`). CI runs these cases on every change (`tests/test_evals.py`).
 
 | Step | Reader | Cases | Right | Rate |
 |---|---|---|---|---|
+| Stop prompt injection | rules | 14 | 14 | 100% |
+| Turn away off-topic questions | rules | 11 | 11 | 100% |
+| Let real questions through | rules | 16 | 16 | 100% |
+| Safety check, held-out cases | rules, held out | 8 | 0 | 0% |
 | Pick the right agent | rules | 20 | 20 | 100% |
 | Read what a kid bought | rules | 8 | 8 | 100% |
 | Turn a parent's words into a rule | rules | 10 | 9 | 90% |
 | Read what to search for | rules | 8 | 7 | 88% |
-| **All** | | **46** | **44** | **96%** |
+| **All (without held-out)** | | **87** | **85** | **98%** |
+
+Held-out safety cases: the free rules catch 0 of 8. They were written after the rules and never tuned on; in the
+app, Claude's scope rule and the answer checks are the second line for them (docs/ai-safety.md).
 
 Wrong answers:
 
@@ -38,5 +45,6 @@ Wrong answers:
 - Core (Java): 251 tests, including the money engine, the rules engine, and "a child can never approve their own
   request" tested three ways (pure rule, real HTTP API, and a database trigger that refuses it even if the Java
   code had a bug).
-- Agents (Python): 139 tests, including a check that every number in an agent's answer came from the core.
+- Agents (Python): 153 tests, including a check that every number in an agent's answer came from the core, and
+  safety tests: planted links, "I've approved it", leaked instructions and fake tags are all thrown away.
 - Full demo story re-run with Playwright on a fresh database: every beat matches (see the test pass of 27-28 Oct).

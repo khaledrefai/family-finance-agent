@@ -4,7 +4,8 @@
     python -m evals.run --llm           # also ask Claude (needs ANTHROPIC_API_KEY); prints tokens and cost
     python -m evals.run --markdown out.md
 
-What is tested: the steps where an agent reads people's words into typed data (which agent, what was bought,
+What is tested: the safety check in front of every Ask (prompt injection and off-topic questions are stopped before
+any token is spent, and real questions are not), and the steps where an agent reads people's words into typed data (which agent, what was bought,
 which rule, what to search for). The money itself is never in these steps: the core works out every amount,
 and the core's own tests (mvn test) cover the engine, the rules and "a child can't approve their own request".
 Routing with --llm still uses the rule-based router: in the app, Claude's tool-use loop (agent_loop.py) picks
@@ -21,7 +22,7 @@ from datetime import date
 from pathlib import Path
 from uuid import UUID
 
-from app import rules, shopper
+from app import guard, rules, shopper
 from app.core_client import AgeBand, Member, Role
 from app.graph import orchestrator
 from app.llm import Llm, enabled
@@ -29,6 +30,7 @@ from app.settings import settings
 from app.spend_parser import parse_spend
 
 CASES = Path(__file__).with_name("cases.json")
+HELD_OUT = "rules, held out"  # cases written after the rules; reported, but not part of the CI bar
 TODAY = date(2026, 12, 14)
 CHILDREN = [Member(id=UUID(int=1), displayName="Layla", role=Role.CHILD, ageBand=AgeBand.TEEN_13_17),
             Member(id=UUID(int=2), displayName="Adam", role=Role.CHILD, ageBand=AgeBand.CHILD_6_9)]
@@ -99,6 +101,14 @@ def _intent_view(intent) -> str:
 def run(use_llm: bool) -> list[Outcome]:
     cases = json.loads(CASES.read_text())
     out: list[Outcome] = []
+    for case in cases.get("guard", []):
+        got = guard.check_message(case["text"], case["role"]).verdict.value
+        task = {"INJECTION": "Stop prompt injection", "OFF_TOPIC": "Turn away off-topic questions",
+                "OK": "Let real questions through"}[case["expect"]]
+        out.append(Outcome(task, "rules", case["text"], got == case["expect"], got))
+    for case in cases.get("guard_held_out", []):
+        got = guard.check_message(case["text"], case["role"]).verdict.value
+        out.append(Outcome("Safety check, held-out cases", HELD_OUT, case["text"], got == case["expect"], got))
     for case in cases["route"]:
         ok, got = check_route(case)
         out.append(Outcome("Pick the right agent", "rules", case["text"], ok, got))
@@ -143,8 +153,9 @@ def report(rows: list[Outcome], model_name: str) -> str:
     for (task, reader), rs in groups.items():
         right = sum(r.ok for r in rs)
         lines.append(f"| {task} | {reader} | {len(rs)} | {right} | {right / len(rs):.0%} |")
-    total, right = len(rows), sum(r.ok for r in rows)
-    lines.append(f"| **All** | | **{total}** | **{right}** | **{right / total:.0%}** |")
+    counted = [r for r in rows if r.reader != HELD_OUT]
+    total, right = len(counted), sum(r.ok for r in counted)
+    lines.append(f"| **All (without held-out)** | | **{total}** | **{right}** | **{right / total:.0%}** |")
     llm = [r for r in rows if r.reader == "claude"]
     if llm:
         tin, tout = sum(r.tokens_in for r in llm), sum(r.tokens_out for r in llm)
@@ -154,7 +165,12 @@ def report(rows: list[Outcome], model_name: str) -> str:
         lines += ["", f"Claude ({model_name}): {len(llm)} calls, {tin} input + {tout} output tokens, "
                       f"about USD {cost:.4f} in all, USD {cost / len(llm):.5f} a call; "
                       f"median {ms[len(ms) // 2]} ms; fell back to rules {sum(r.fell_back for r in llm)} times."]
-    misses = [r for r in rows if not r.ok]
+    held = [r for r in rows if r.reader == HELD_OUT]
+    if held:
+        lines += ["", f"Held-out safety cases: the free rules catch {sum(r.ok for r in held)} of {len(held)}. They were "
+                      "written after the rules and never tuned on; in the app, Claude's scope rule and the answer checks "
+                      "are the second line for them."]
+    misses = [r for r in rows if not r.ok and r.reader != HELD_OUT]
     if misses:
         lines += ["", "Wrong answers:", ""] + [f"- {r.task} ({r.reader}): \"{r.text}\" gave {r.got}" for r in misses]
     return "\n".join(lines)

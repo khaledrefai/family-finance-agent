@@ -21,6 +21,10 @@ class Settings(BaseSettings):
     llm_loop_max_steps: int = 6
     # Reading a receipt photo or a PDF takes Claude far longer than a chat reply
     llm_read_timeout_s: float = 40.0
+    # Caches (seconds; 0 turns one off). Reading cache: Claude's typed reading of the same exact words and facts.
+    # Answer cache: the same member asking the same exact thing again (a double tap); short, because money changes.
+    reading_cache_s: float = 3600.0
+    answer_cache_s: float = 20.0
     anthropic_api_key: str | None = Field(default=None, validation_alias="ANTHROPIC_API_KEY")
 
 

@@ -132,6 +132,7 @@ const TOOL_WORDS: Record<string, string> = {
   family_goals: "read the goals",
   family_rules: "read the family rules",
   odd_charges: "looked for odd charges",
+  "safety check": "checked the message first",
 };
 
 // "How I worked this out": every step the agent took for this answer, in order
