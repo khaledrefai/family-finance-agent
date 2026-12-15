@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useEffect, useState } from "react";
 import { aed, api, MemberView, plain } from "@/lib/api";
 import { FamilyRule, rulesApi } from "@/lib/live";
@@ -153,6 +154,11 @@ export default function FamilyPage() {
       </section>
 
       <NotifyCard parent />
+
+      <Link href="/parent/feedback" className="card" style={{ display: "grid", gap: 4, textDecoration: "none", color: "inherit" }}>
+        <span className="card-title">Tell us what you think</span>
+        <span className="muted">A quick rating, and 7 short questions such as &ldquo;Would you pay for this?&rdquo;. About two minutes.</span>
+      </Link>
 
       <FoodProfiles />
 
