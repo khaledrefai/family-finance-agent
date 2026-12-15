@@ -5,6 +5,7 @@
 #   ./deploy.sh reseed   reset the demo family to its starting state (run before every recording)
 #   ./deploy.sh prewarm  fill the price search cache for the demo's searches (see ops/prewarm-prices.sh)
 #   ./deploy.sh metrics  agent runs, success, Claude share, time and cost per run, parents' decisions (last 30 days)
+#   ./deploy.sh feedback the parents' "would you pay?" answers and feedback ratings, demo family left out
 #   ./deploy.sh evals    the agents' reading test cases (agents/evals), with Claude too when a key is set
 #   ./deploy.sh test     run all tests (core needs Docker running for its test database)
 #   ./deploy.sh logs     follow logs
@@ -34,6 +35,9 @@ case "${1:-up}" in
   metrics)
     docker compose exec -T db psql -U ffa -d ffa < ops/agent-metrics.sql
     ;;
+  feedback)
+    docker compose exec -T db psql -U ffa -d ffa < ops/feedback-results.sql
+    ;;
   evals)
     docker compose exec -T agents python -m evals.run ${2:-}
     ;;
@@ -52,7 +56,7 @@ case "${1:-up}" in
     docker compose down
     ;;
   *)
-    echo "Usage: $0 [up|reseed|metrics|evals|prewarm|test|logs|down]" >&2
+    echo "Usage: $0 [up|reseed|metrics|feedback|evals|prewarm|test|logs|down]" >&2
     exit 1
     ;;
 esac

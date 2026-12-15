@@ -12,6 +12,7 @@ import { notifyApi, WeekPlan } from "@/lib/push";
 import { useLiveEvents } from "@/lib/live-stream";
 import { CardWarning, Icon, Loading, Masthead, PayFrom, Progress, TRUST, WhySheet } from "../ui";
 import { useSession } from "../use-session";
+import { feedbackApi } from "@/lib/feedback";
 
 // Today answers one question: does anything need me? In this order: what is free this month (with the three
 // quick actions), Needs you (waiting requests, then only the alerts that need a look), the next three bills,
@@ -325,6 +326,8 @@ export default function TodayPage() {
         </section>
       )}
 
+      {!me.demo && <FeedbackAsk memberId={me.memberId} />}
+
       <Link href="/parent/summary" className="link">See {THIS_MONTH}&apos;s family summary so far</Link>
       <p className="trust">{TRUST}</p>
       {freeWhy && (
@@ -433,5 +436,41 @@ function LiveCardWarning({ accountId, amountMinor, isCard }: { accountId: string
     <CardWarning accountId={accountId} compact live={check && {
       card: check.card, due: dayLongMonth(check.dueOn), withMinor: check.billWith.minor, freeByDueMinor: check.freeByDue.minor, fits: check.fits,
     }} />
+  );
+}
+
+// A real family's parent is asked once for the 7 short questions ("Would you pay for this?"). "Not now" hides it for
+// a week in this browser; it goes for good once they have answered. The demo family never sees it on Today.
+function FeedbackAsk({ memberId }: { memberId: string }) {
+  const key = `ffa.feedback-later.${memberId}`;
+  const [show, setShow] = useState(false);
+  useEffect(() => {
+    let later = 0;
+    try {
+      later = Number(localStorage.getItem(key) ?? 0);
+    } catch {
+      /* fine: ask anyway */
+    }
+    if (Date.now() < later) return;
+    feedbackApi.interview().then((a) => setShow(!a)).catch(() => setShow(false));
+  }, [key]);
+  if (!show) return null;
+  const notNow = () => {
+    setShow(false);
+    try {
+      localStorage.setItem(key, String(Date.now() + 7 * 24 * 3600 * 1000));
+    } catch {
+      /* fine: it shows again next time */
+    }
+  };
+  return (
+    <section className="card" style={{ display: "grid", gap: 8 }} aria-label="Tell us what you think">
+      <span className="card-title">Two minutes to help us?</span>
+      <p className="muted" style={{ margin: 0 }}>7 short questions about the app, like &ldquo;Would you pay for this?&rdquo;.</p>
+      <div className="actions" style={{ marginTop: 0 }}>
+        <Link href="/parent/feedback" className="btn">Answer now</Link>
+        <button type="button" className="text" onClick={notNow}>Not now</button>
+      </div>
+    </section>
   );
 }

@@ -81,6 +81,8 @@ jobs:
           # Price search: live, cache (for recording the demo after a pre-warm) or off. PRICE_VERIFY_TOP=0 saves searches.
           SEARCH_LIVE: ${{ vars.SEARCH_LIVE || 'live' }}
           PRICE_VERIFY_TOP: ${{ vars.PRICE_VERIFY_TOP || '3' }}
+          # Login usernames that can see the feedback results, comma-separated (empty = nobody)
+          FEEDBACK_ADMINS: ${{ vars.FEEDBACK_ADMINS }}
         run: |
           if [ -z "$POSTGRES_PASSWORD" ]; then echo "::error::POSTGRES_PASSWORD is not set in the production environment"; exit 1; fi
           if [ "$DOMAIN" = "none" ]; then DOMAIN=""; fi
@@ -100,6 +102,7 @@ jobs:
             echo "AGENTS_LLM=$AGENTS_LLM"
             echo "SEARCH_LIVE=$SEARCH_LIVE"
             echo "PRICE_VERIFY_TOP=$PRICE_VERIFY_TOP"
+            echo "FEEDBACK_ADMINS=$FEEDBACK_ADMINS"
             if [ -n "$APP_JWT_SECRET" ]; then echo "APP_JWT_SECRET=$APP_JWT_SECRET"; fi
           } | ssh vps "umask 077 && mkdir -p ~/ffa/shared && cat > ~/ffa/shared/incoming.env"
 

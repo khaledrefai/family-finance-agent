@@ -45,6 +45,10 @@ app:
   public-url: ${APP_PUBLIC_URL:}
   mail:
     from: ${MAIL_FROM:}
+  # Who can see the feedback and interview results (/parent/feedback/results): login usernames, comma-separated.
+  # Empty = nobody. Never put a demo-family username here: judges log in with those.
+  feedback:
+    admins: ${FEEDBACK_ADMINS:}
   push:
     # Optional. Empty = the core makes a key pair on first start and keeps it in the database (app_setting).
     vapid-public-key: ${VAPID_PUBLIC_KEY:}

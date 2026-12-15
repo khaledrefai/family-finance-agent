@@ -220,6 +220,14 @@ export default function ChildHome() {
         </section>
       )}
 
+      <Link href="/child/feedback" className="card camel-welcome" style={{ textDecoration: "none", color: "inherit" }}>
+        <Camel size={young ? 64 : 56} />
+        <div>
+          <p className="card-title" style={{ margin: 0 }}>Tell the camel what you think</p>
+          <p className="muted" style={{ margin: "4px 0 0" }}>Three faces and one question. That&apos;s it!</p>
+        </div>
+      </Link>
+
       <NotifyCard parent={false} kid />
     </div>
   );
