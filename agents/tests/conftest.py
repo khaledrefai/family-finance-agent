@@ -214,3 +214,12 @@ def fake_core():
     app.dependency_overrides[core_for_caller] = core.client
     yield core
     app.dependency_overrides.clear()
+
+
+@pytest.fixture(autouse=True)
+def empty_caches():
+    """Each test starts with empty caches, so one test's scripted Claude answer never leaks into the next."""
+    from app import agent_loop, llm
+    llm.reading_cache.clear()
+    agent_loop.answer_cache.clear()
+    yield

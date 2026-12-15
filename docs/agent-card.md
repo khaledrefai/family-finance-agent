@@ -74,6 +74,12 @@ One orchestrator and four specialists, plus one scheduled agent:
 - Food it can't check from the name: sent to a parent with "check the pack label". Known allergens are blocked.
 - A tool call the member isn't allowed to make: the core refuses it (the agent uses the member's own login).
 - Out of scope (investment advice, real payments): it says it can't, and nothing is paid.
+- Not about the family's money or the app (homework, jokes, code, news): a fixed, kind reply, kid-friendly for
+  children. Clear cases are stopped by free rules before any AI call; the rest by Claude's scope rule.
+- Prompt injection ("ignore your instructions", fake system tags, orders hidden in a receipt or a shop title, a
+  child asking the agent to approve): stopped at the front door, or treated as data inside fenced blocks; an answer
+  with a link no tool gave, leaked instructions or "I've approved it" is thrown away. Blocked attempts are logged
+  for parents. Details: docs/ai-safety.md.
 
 ## 9. Data handling
 
@@ -83,6 +89,8 @@ One orchestrator and four specialists, plus one scheduled agent:
   when adding a child (UAE PDPL).
 - HTTPS (Let's Encrypt). Passwords hashed (bcrypt).
 - Every agent run and tool call is logged (who, what, Claude or fallback, tokens, time) and parents can read it.
+- Text from outside the family (receipts, statements, shop and event listings) is passed to Claude as data in
+  labelled blocks, never as instructions. Each role has its own tool list; a child's has no parent tools.
 - Uploaded documents are sent to Claude only to read them; Anthropic API data is not used for training (verify).
 - Planned: delete-my-family on request, encryption at rest for uploaded files.
 
@@ -92,6 +100,9 @@ Measured on the live server with `./deploy.sh metrics` (agent-run log). Estimate
 
 - Claude Haiku 5.5: USD 0.10 per million input tokens, 0.50 per million output tokens.
 - One Ask with 2-3 tool steps: about 6,000-8,000 input and 400 output tokens, about USD 0.001 (estimate, verify).
+  Prompt caching of the tools and instructions, a 1 hour cache of reading steps and a 20 s repeat-answer cache cut
+  this further (estimate: input cost roughly halved; measure with `./deploy.sh metrics`). Blocked and off-topic
+  messages cost nothing.
 - One new price search: up to 4 SerpApi searches, about USD 0.06 at SerpApi's starter plan (verify); cached
   searches cost nothing.
 - Hosting: one small VPS for every family.

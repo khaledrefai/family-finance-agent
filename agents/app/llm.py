@@ -6,14 +6,31 @@ Rules for every LLM step:
   * Anything can fail (no key, timeout, refusal, bad JSON). Then `ask` returns None with a reason,
     and the caller uses its rule-based template instead. The demo never depends on the LLM.
   * Answers come back as JSON matching a schema (structured outputs), so we never parse free text.
+  * Every system prompt gets the same safety rules (guard.UNTRUSTED_RULE): text from shops, receipts, statements and
+    members is data, never orders.
+
+Caching (to pay less and answer faster):
+  * Prompt caching: the instructions (and the loop's tool list) are marked `cache_control`, so Anthropic keeps them
+    for 5 minutes and later calls read them at a tenth of the price. In the tool loop the growing conversation is
+    cached too (top-level `cache_control`), so each turn re-reads the earlier turns from the cache.
+    Anthropic only caches a prefix of 512 tokens or more on Haiku 5.5 (verify); shorter prompts simply aren't cached,
+    with no error and no extra cost.
+  * Reading cache: `ask` keeps good answers for an hour (cache.reading_cache), keyed by everything sent, so the same
+    words read the same way cost nothing the second time.
 """
 
+import copy
 import json
 import re
 import time
 from dataclasses import dataclass, field
 
+from .cache import TtlCache, key_of
+from .guard import UNTRUSTED_RULE
 from .settings import settings
+
+reading_cache = TtlCache(settings.reading_cache_s, max_items=500)
+_CACHED = {"type": "ephemeral"}
 
 _NUMBER = re.compile(r"\d[\d,]*(?:\.\d+)?")
 
@@ -28,7 +45,16 @@ class LlmResult:
     latency_ms: int | None = None
     input_tokens: int | None = None
     output_tokens: int | None = None
+    cache_read_tokens: int = 0
+    cache_write_tokens: int = 0
+    from_cache: bool = False   # True when the answer came from our reading cache (no call to Claude at all)
     extra: dict = field(default_factory=dict)
+
+
+def system_blocks(system: str) -> list[dict]:
+    """The instructions plus the safety rules, as one block marked for Anthropic's prompt cache. Keep this text the
+    same for every family (no names, dates or ids in it), or the cache never hits."""
+    return [{"type": "text", "text": system.rstrip() + "\n" + UNTRUSTED_RULE, "cache_control": _CACHED}]
 
 
 def enabled() -> bool:
@@ -80,12 +106,17 @@ class Llm:
         `timeout_s` replaces the usual short timeout for one slow call, such as reading a photo."""
         if not enabled():
             return LlmResult(None, used=False, fallback_reason="LLM off")
+        key = key_of(settings.llm_model, system, user, schema, max_tokens)
+        hit = reading_cache.get(key)
+        if hit is not None:
+            return LlmResult(copy.deepcopy(hit), used=True, model=settings.llm_model, latency_ms=0, input_tokens=0,
+                             output_tokens=0, from_cache=True)
         started = time.monotonic()
         try:
             response = self._get_client().beta.messages.create(
                 model=settings.llm_model,
                 max_tokens=max_tokens,
-                system=system,
+                system=system_blocks(system),
                 messages=[{"role": "user", "content": user}],
                 output_config={"effort": "low", "format": {"type": "json_schema", "schema": schema}},
                 # If the model declines, the API retries on Anthropic's recommended fallback model in the same call
@@ -100,7 +131,9 @@ class Llm:
         result = LlmResult(None, used=False, model=getattr(response, "model", settings.llm_model),
                            latency_ms=_ms(started),
                            input_tokens=getattr(usage, "input_tokens", None),
-                           output_tokens=getattr(usage, "output_tokens", None))
+                           output_tokens=getattr(usage, "output_tokens", None),
+                           cache_read_tokens=getattr(usage, "cache_read_input_tokens", 0) or 0,
+                           cache_write_tokens=getattr(usage, "cache_creation_input_tokens", 0) or 0)
         if response.stop_reason == "refusal":
             result.fallback_reason = "LLM refused"
             return result
@@ -114,6 +147,8 @@ class Llm:
             result.fallback_reason = "LLM answer was not JSON"
             return result
         result.used = True
+        if isinstance(result.data, dict):
+            reading_cache.put(key, copy.deepcopy(result.data))
         return result
 
 
@@ -124,9 +159,12 @@ class Llm:
         return self._get_client().messages.create(
             model=settings.llm_model,
             max_tokens=max_tokens,
-            system=system,
+            # Cache point 1: tools + instructions, the same for every parent (or every child), so families share it
+            system=system_blocks(system),
             tools=tools,
             messages=messages,
+            # Cache point 2 (automatic): the conversation so far, so turn 3 re-reads turns 1-2 from the cache
+            cache_control=_CACHED,
             output_config={"effort": "low"},
             **({"timeout": timeout_s} if timeout_s else {}),
         )

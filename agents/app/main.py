@@ -11,7 +11,7 @@ from .graph import orchestrator
 from .spend_story import nudge
 from .core_client import CoreError, WaysToSave
 from .ways_to_save import write as write_ways_to_save
-from . import agent_loop, meals, money_check, outings, planner, shopper, summary
+from . import agent_loop, guard, meals, money_check, outings, planner, shopper, summary
 
 app = FastAPI(title="Family Finance Coach - agent service", version="0.1.0")
 
@@ -71,6 +71,18 @@ def chat(body: ChatIn, core: CoreClient = Depends(core_for_caller)) -> ChatOut:
     # than the member themselves is allowed to.
     me = core.me()
     message = body.message[:1000]
+    # The front door: prompt injection and clearly off-topic questions get a fixed reply, before any token is spent
+    checked = guard.check_message(message, me.role.value)
+    if checked.verdict is not guard.Verdict.OK:
+        _audit_blocked(core, message, checked)
+        return ChatOut(agent="guard", reply=checked.reply, steps=[StepOut(
+            agent="Guard", tool="safety check", said=message[:300], ok=False,
+            result=("Stopped: the message tried to change the agent's rules." if checked.verdict is guard.Verdict.INJECTION
+                    else "Not about the family's money or the app, so no agent was called."))])
+    again = agent_loop.cached_answer(me, message)
+    if again is not None:  # the same words a few seconds ago (a double tap): the same answer, no second run
+        return ChatOut(agent=again.agent, reply=again.reply, planned=True,
+                       steps=[StepOut(**vars(s)) for s in again.steps])
     try:
         looped = agent_loop.run(core, me, message)
     except CoreError:
@@ -84,6 +96,16 @@ def chat(body: ChatIn, core: CoreClient = Depends(core_for_caller)) -> ChatOut:
     return ChatOut(agent=agent, reply=result["reply"], steps=[StepOut(
         agent="Router", tool="keyword router", said=message[:300],
         result=f"Sent to the {agent.capitalize()} by keywords (the AI planner is off or unavailable).")])
+
+
+def _audit_blocked(core: CoreClient, message: str, checked: "guard.GuardResult") -> None:
+    """Blocked messages are logged like any agent run, so parents can see them in the agent activity screen."""
+    try:
+        run_id = core.open_run("ORCHESTRATOR", message)
+        core.finish_run(run_id, True, f"{checked.reply}\n\nSteps: Guard.safety_check", None, False, checked.reason,
+                        0, 0, 0)
+    except CoreError:
+        pass  # the audit is best effort here; the reply is the same either way
 
 
 class ReadOut(BaseModel):
