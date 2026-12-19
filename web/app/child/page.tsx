@@ -111,6 +111,16 @@ export default function ChildHome() {
 
       <CamelWelcome memberId={me.memberId} young={young} />
 
+      <Link href="/child/feedback" className="feedback-banner kid" style={{ textDecoration: "none", color: "inherit" }}>
+        <Camel size={young ? 60 : 52} />
+        <div>
+          <p className="card-title" style={{ margin: 0 }}>Tell the camel what you think!</p>
+          <p style={{ margin: "4px 0 0" }}>Three faces and one question. That&apos;s it!</p>
+        </div>
+        <span className="feedback-go" aria-hidden="true">›</span>
+      </Link>
+
+
       {goal && (
         <section className="card goal-card">
           <GoalJar percent={goal.percent} size={young ? 150 : 128} />
@@ -219,14 +229,6 @@ export default function ChildHome() {
           )}
         </section>
       )}
-
-      <Link href="/child/feedback" className="card camel-welcome" style={{ textDecoration: "none", color: "inherit" }}>
-        <Camel size={young ? 64 : 56} />
-        <div>
-          <p className="card-title" style={{ margin: 0 }}>Tell the camel what you think</p>
-          <p className="muted" style={{ margin: "4px 0 0" }}>Three faces and one question. That&apos;s it!</p>
-        </div>
-      </Link>
 
       <NotifyCard parent={false} kid />
     </div>

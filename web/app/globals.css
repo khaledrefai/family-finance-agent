@@ -862,3 +862,19 @@ textarea { resize: vertical; min-height: 84px; line-height: 1.4; }
 .quote-list { display: grid; gap: 8px; margin: 0; padding: 0; list-style: none; }
 .quote-list li { border-left: 3px solid var(--rule); padding: 2px 0 2px 10px; font-size: 14px; }
 .kid-app button.chip.on, .kid-app button.chip.on:hover { background: var(--kid-a); color: var(--kid-on-a); border-style: solid; border-color: var(--kid-a); }
+
+/* The highlighted feedback card (Today, Family, kid Home): sunny, so it stands out from the money cards */
+.feedback-banner {
+  display: grid; gap: 12px; padding: var(--space-4); border-radius: var(--radius-card);
+  background: color-mix(in srgb, #ffc83d 24%, var(--chit)); border: 2px solid #e0a800; color: var(--ink);
+}
+.feedback-banner .feedback-head { display: grid; grid-template-columns: auto 1fr; gap: 12px; align-items: start; }
+.feedback-dot {
+  display: grid; place-items: center; width: 36px; height: 36px; border-radius: 999px; flex: none;
+  background: #ffc83d; color: #1a2340; font-size: 20px; line-height: 1;
+}
+.feedback-banner.compact { grid-template-columns: auto 1fr auto; align-items: center; padding: 10px 14px; font-size: 15px; }
+.feedback-banner.compact .btn { min-height: 40px; padding: 0 14px; font-size: 14px; }
+.feedback-banner.kid { grid-template-columns: auto 1fr auto; align-items: center; }
+.feedback-go { font-size: 28px; line-height: 1; color: var(--ink-soft); }
+a.feedback-banner:hover { border-color: #b07a00; }

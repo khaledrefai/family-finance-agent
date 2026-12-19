@@ -66,6 +66,12 @@ export default function FamilyPage() {
     <div className="stack">
       <Masthead title="Family" sub={`${me.familyName} · ${members.length || "…"} members`} />
 
+      <Link href="/parent/feedback" className="feedback-banner compact" style={{ textDecoration: "none", color: "inherit" }}>
+        <span className="feedback-dot" aria-hidden="true">★</span>
+        <span><b>Tell us what you think</b> · 7 short questions, about two minutes</span>
+        <span className="feedback-go" aria-hidden="true">›</span>
+      </Link>
+
       <section className="card" style={{ paddingTop: 4, paddingBottom: 4 }}>
         <div className="rows">
           {members.map((m) => {
@@ -154,11 +160,6 @@ export default function FamilyPage() {
       </section>
 
       <NotifyCard parent />
-
-      <Link href="/parent/feedback" className="card" style={{ display: "grid", gap: 4, textDecoration: "none", color: "inherit" }}>
-        <span className="card-title">Tell us what you think</span>
-        <span className="muted">A quick rating, and 7 short questions such as &ldquo;Would you pay for this?&rdquo;. About two minutes.</span>
-      </Link>
 
       <FoodProfiles />
 
