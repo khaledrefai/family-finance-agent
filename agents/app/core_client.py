@@ -778,7 +778,7 @@ def _raise_for_core(resp: httpx.Response) -> None:
     if resp.is_success:
         return
     try:
-        detail = resp.json().get("detail") or resp.reason_phrase
+        detail = resp.json().get("detail")
     except ValueError:
-        detail = resp.reason_phrase
-    raise CoreError(resp.status_code, detail)
+        detail = None
+    raise CoreError(resp.status_code, detail or resp.reason_phrase or f"HTTP {resp.status_code}")

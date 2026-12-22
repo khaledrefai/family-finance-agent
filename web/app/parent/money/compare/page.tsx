@@ -108,7 +108,9 @@ export default function ComparePage() {
             <div className="stack" style={{ gap: 8 }}>
               <p className="turn-agent">
                 Best total {c.best.total.text} at {c.best.store}.{" "}
-                {a.freeUntilPay && a.freeAfter && (a.freeAfter.minor < 0
+                {a.freeUntilPay && a.freeAfter && (a.freeUntilPay.minor <= 0
+                  ? "It doesn't fit before pay day: nothing is free until then, after the bills and budgets."
+                  : a.freeAfter.minor < 0
                   ? `It doesn't fit before pay day: ${a.freeUntilPay.text} is free until then.`
                   : `${a.freeUntilPay.text} is free until pay day, ${a.freeAfter.text} after this.`)}
               </p>

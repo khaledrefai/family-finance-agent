@@ -76,6 +76,39 @@ def test_running_it_twice_does_not_repeat_a_waiting_suggestion():
     assert len(core.proposals) == 1
 
 
+def _note(title, ids):
+    return {"kind": "NOTE", "fact_ids": ids, "title": title, "body": "Have a look.", "child": "", "child_message": ""}
+
+
+def test_a_suggestion_based_on_many_facts_fits_the_cores_limit(monkeypatch):
+    monkeypatch.setattr(llm_module.settings, "llm", "on")
+    core = FakeCore("Sara")
+    ids = [f.id for f in money_check.gather(core.client())]
+    assert len(ids) > 8
+    money_check.check(core.client(), sara(core), "SCHEDULE", Llm(FakeAnthropic({"summary": "", "proposals": [_note("Look", ids)]})))
+    assert len(core.proposals[0]["why"]) == 8
+    assert core.runs[-1]["finished"]["status"] == "SUCCEEDED"
+
+
+def test_one_refused_suggestion_does_not_lose_the_other(monkeypatch):
+    monkeypatch.setattr(llm_module.settings, "llm", "on")
+    core = FakeCore("Sara")
+    core.refuse_titles = {"Bad one"}
+    out = money_check.check(core.client(), sara(core), "SCHEDULE",
+                            Llm(FakeAnthropic({"summary": "", "proposals": [_note("Bad one", [1]), _note("Good one", [2])]})))
+    assert [p["title"] for p in core.proposals] == ["Good one"] and len(out["proposals"]) == 1
+    done = core.runs[-1]["finished"]
+    assert done["status"] == "SUCCEEDED"
+    assert 'refused "Bad one": ' in done["outputSummary"]
+
+
+def test_an_empty_title_falls_back_to_the_rules(monkeypatch):
+    monkeypatch.setattr(llm_module.settings, "llm", "on")
+    core = FakeCore("Sara")
+    out = money_check.check(core.client(), sara(core), "SCHEDULE", Llm(FakeAnthropic({"summary": "", "proposals": [_note(" ", [1])]})))
+    assert out["aiChose"] is False and core.proposals
+
+
 def test_a_child_cannot_run_the_check(fake_core):
     res = TestClient(app).post("/check", json={}, headers={"Authorization": "Bearer x"})
     assert res.status_code == 403

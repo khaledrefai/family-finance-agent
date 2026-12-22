@@ -61,6 +61,7 @@ class FakeCore:
         self.calculator_bodies: list[dict] = []
         self.proposals: list[dict] = []
         self.proposal_headers: list[str] = []
+        self.refuse_titles: set[str] = set()   # titles the core answers 400 to
         self.budgets = load("budgets.json")
 
     def handler(self, request: httpx.Request) -> httpx.Response:
@@ -105,6 +106,9 @@ class FakeCore:
         if path == "/api/agent-proposals" and request.method == "POST":
             body = json.loads(request.content)
             self.proposal_headers.append(request.headers.get("X-Agent-Run-Id", ""))
+            if len(body["why"]) > 8 or not body["title"].strip() or not body["body"].strip() \
+                    or body["title"] in self.refuse_titles:
+                return httpx.Response(400, json={"status": 400, "error": "Bad Request"})   # bean validation: no detail
             if any(p["title"] == body["title"] for p in self.proposals):
                 return httpx.Response(409, json={"detail": "The same suggestion is already waiting for a parent"})
             self.proposals.append(body)

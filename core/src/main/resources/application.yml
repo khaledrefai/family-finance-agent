@@ -28,6 +28,12 @@ spring:
       mail.smtp.connectiontimeout: 5000
       mail.smtp.timeout: 5000
       mail.smtp.writetimeout: 5000
+  # The timers (outbox, alerts, live heartbeat, Sunday's money check). With the default of one thread, one stuck job
+  # stops all the others.
+  task:
+    scheduling:
+      pool:
+        size: 4
   servlet:
     multipart:
       max-file-size: 5MB      # receipts and statements (DocumentService.MAX_BYTES)

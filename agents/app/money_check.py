@@ -21,6 +21,8 @@ from .core_client import CoreClient, CoreError, Me, Member, NewProposal, Role
 from .llm import Llm, LlmResult, llm as default_llm, numbers_ok
 
 MAX_PROPOSALS = 2
+# The core's limits on one proposal (ProposalController.NewProposal)
+MAX_WHY, MAX_WHY_CHARS = 8, 600
 
 
 @dataclass
@@ -142,8 +144,8 @@ def _from_llm(data: dict, facts: list[Fact]) -> tuple[str, list[NewProposal]] | 
     by_id = {f.id: f for f in facts}
     out: list[NewProposal] = []
     for p in (data.get("proposals") or [])[:MAX_PROPOSALS]:
-        used = [by_id[i] for i in p.get("fact_ids") or [] if i in by_id]
-        if not used:
+        used = [by_id[i] for i in dict.fromkeys(p.get("fact_ids") or []) if i in by_id]
+        if not used or not (p.get("title") or "").strip() or not (p.get("body") or "").strip():
             return None
         words = [p.get("title", ""), p.get("body", ""), p.get("child_message", "")]
         if not all(numbers_ok(w, [f.text for f in used]) for w in words):
@@ -158,7 +160,8 @@ def _from_llm(data: dict, facts: list[Fact]) -> tuple[str, list[NewProposal]] | 
             if child is None or not p.get("child_message") or any(f.child is None or f.child.id != child.id
                                                                    for f in used):
                 return None
-        out.append(NewProposal(kind=kind, title=p["title"][:120], body=p["body"][:400], why=[f.text for f in used],
+        out.append(NewProposal(kind=kind, title=p["title"][:120], body=p["body"][:400],
+                               why=[f.text[:MAX_WHY_CHARS] for f in used[:MAX_WHY]],
                                childId=child.id if child else None,
                                childMessage=p["child_message"][:300] if child else None, link=_LINKS.get(kind)))
     summary = data.get("summary") or ""
@@ -204,15 +207,23 @@ def check(core: CoreClient, me: Me, trigger: str = "MESSAGE", model: Llm | None 
         if result.used and chosen is None:
             result.used, result.fallback_reason = False, "LLM proposals did not check out"
         summary, proposals = chosen or rule_based(facts)
-        saved = []
+        saved, refused = [], []
         for p in proposals:
             try:
                 saved.append(run.propose(p))
             except CoreError as e:
-                if e.status != 409:  # 409: the same suggestion is already waiting for a parent
+                if e.status == 409:  # the same suggestion is already waiting for a parent
+                    continue
+                if e.status != 400:
                     raise
+                refused.append((p, e))  # one bad suggestion must not lose the other
+        if refused and len(refused) == len(proposals):
+            raise refused[0][1]
+        proposals = [p for p in proposals if all(p is not r for r, _ in refused)]
         reply = summary or ("Nothing needs you this week." if not proposals else "")
         out = f"{reply} Proposed: " + "; ".join(p.title for p in proposals) if proposals else reply
+        for p, e in refused:
+            out += f" The core refused \"{p.title}\": {e.detail}"
         core.finish_run(run_id, True, out, result.model, result.used, result.fallback_reason, _ms(started),
                         result.input_tokens, result.output_tokens)
         return {"summary": reply, "proposals": saved, "factsChecked": len(facts), "aiChose": result.used}

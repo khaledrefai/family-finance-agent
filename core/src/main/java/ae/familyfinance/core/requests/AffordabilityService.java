@@ -155,7 +155,11 @@ public class AffordabilityService {
         facts.add("It costs " + amountText + ".");
         String until = flow.untilNextIncome().nextIncomeOn() == null ? "Free now: "
                 : "Free until pay day on " + day(flow.untilNextIncome().nextIncomeOn()) + ": ";
-        facts.add(until + MoneyView.of(free).text() + (after.isNegative()
+        facts.add(free.isNegative()
+                ? "Nothing is free " + (flow.untilNextIncome().nextIncomeOn() == null ? "now" : "until pay day on "
+                        + day(flow.untilNextIncome().nextIncomeOn())) + ": bills and budgets already need "
+                        + MoneyView.of(free.negate()).text() + " more than there is."
+                : until + MoneyView.of(free).text() + (after.isNegative()
                 ? ". That is " + MoneyView.of(after.negate()).text() + " less than this costs."
                 : ", and " + MoneyView.of(after).text() + " after this."));
         String next = null;

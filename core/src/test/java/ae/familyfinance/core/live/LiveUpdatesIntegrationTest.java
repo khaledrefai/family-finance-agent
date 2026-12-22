@@ -19,6 +19,7 @@ import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.MvcResult;
 
 import java.net.InetSocketAddress;
+import java.time.Duration;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -26,6 +27,7 @@ import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.atomic.AtomicInteger;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.junit.jupiter.api.Assertions.assertTimeoutPreemptively;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
@@ -221,6 +223,49 @@ class LiveUpdatesIntegrationTest extends PostgresIntegrationTest {
                 SELECT count(*) FROM notification n JOIN family_event e ON e.id = n.event_id
                 WHERE e.dedupe_key IS NOT NULL AND n.member_id IN (?, ?)
                 """, Integer.class, DemoFamily.LAYLA, DemoFamily.ADAM)).isZero();
+    }
+
+    private long event(String kind, String payload, String age) {
+        return jdbc.queryForObject("INSERT INTO family_event (family_id, kind, payload, created_at) "
+                + "VALUES (?, ?, CAST(? AS jsonb), now() - CAST(? AS interval)) RETURNING id", Long.class,
+                DemoFamily.FAMILY, kind, payload, age);
+    }
+
+    private int toldAbout(long event) {
+        return jdbc.queryForObject("SELECT count(*) FROM notification WHERE event_id = ?", Integer.class, event);
+    }
+
+    @Test
+    void a_parent_without_an_email_still_hears_about_things() {
+        jdbc.update("UPDATE member SET email = NULL WHERE id = ?", DemoFamily.OMAR);
+        try {
+            long id = event("AGENT_PROPOSAL", "{\"title\":\"Rent is short\",\"body\":\"b\"}", "0 seconds");
+            assertTimeoutPreemptively(Duration.ofSeconds(10), dispatcher::dispatchPending);
+            assertThat(toldAbout(id)).isEqualTo(2);
+        } finally {
+            jdbc.update("UPDATE member SET email = 'omar@demo.local' WHERE id = ?", DemoFamily.OMAR);
+        }
+    }
+
+    @Test
+    void an_event_that_breaks_is_counted_and_never_blocks_the_next_one() {
+        long broken = event("AGENT_PROPOSAL", "null", "0 seconds");   // no payload at all: LivePolicy can't read it
+        long next = event("AGENT_PROPOSAL", "{\"title\":\"After\",\"body\":\"b\"}", "0 seconds");
+        // Before the fix the first call never came back: it waited for a row its own transaction had locked
+        for (int i = 0; i <= OutboxDispatcher.MAX_ATTEMPTS; i++) {
+            assertTimeoutPreemptively(Duration.ofSeconds(10), dispatcher::dispatchPending);
+        }
+        assertThat(jdbc.queryForObject("SELECT attempts FROM family_event WHERE id = ?", Integer.class, broken))
+                .isEqualTo(OutboxDispatcher.MAX_ATTEMPTS);
+        assertThat(toldAbout(next)).isEqualTo(2);
+    }
+
+    @Test
+    void old_news_is_closed_without_telling_anyone() {
+        long old = event("AGENT_PROPOSAL", "{\"title\":\"Old\",\"body\":\"b\"}", "3 days");
+        dispatcher.dispatchPending();
+        assertThat(toldAbout(old)).isZero();
+        assertThat(jdbc.queryForObject("SELECT processed_at IS NOT NULL FROM family_event WHERE id = ?", Boolean.class, old)).isTrue();
     }
 
     @Test
