@@ -34,6 +34,12 @@ const ICONS: Record<string, React.ReactNode> = {
     </>
   ),
   ask: <path d="M4 5h16v11H9l-5 4z" />,
+  learn: (
+    <>
+      <path d="M3 6.5C6 5 9 5 12 7c3-2 6-2 9-.5V19c-3-1.5-6-1.5-9 .5-3-2-6-2-9-.5z" />
+      <path d="M12 7v12.5" />
+    </>
+  ),
   star: <path d="M12 3l2.7 5.6 6.1.9-4.4 4.3 1 6.1L12 17l-5.4 2.9 1-6.1L3.2 9.5l6.1-.9z" />,
   bell: (
     <>
@@ -110,6 +116,7 @@ const PARENT_TABS: Tab[] = [
 const CHILD_TABS: Tab[] = [
   { href: "/child", label: "Home", icon: "today" },
   { href: "/child/ask", label: "Ask", icon: "ask" },
+  { href: "/child/learn", label: "Learn", icon: "learn" },
   { href: "/child/stars", label: "Stars", icon: "star" },
 ];
 

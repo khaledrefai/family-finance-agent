@@ -48,9 +48,14 @@ public class AffordabilityService {
         DOES_NOT_FIT
     }
 
-    /** For a child: their demo wallet and what this does to it. */
+    /**
+     * For a child: their demo wallet and what this does to it, and the price in weeks of their own pocket money, so a
+     * kid can see what a want really costs. {@code weeksOfPocket} is the whole price; {@code weeksToSave} is what their
+     * jar and wallet don't cover yet (0 when they do). Both null when no weekly pocket money is set.
+     */
     public record KidSide(UUID memberId, String name, MoneyView wallet, boolean walletCovers, MoneyView walletAfter,
-                          String jarName, MoneyView jar) {
+                          String jarName, MoneyView jar, MoneyView pocketWeekly, Integer weeksOfPocket,
+                          Integer weeksToSave) {
     }
 
     /**
@@ -69,7 +74,7 @@ public class AffordabilityService {
         public Assessment forChild() {
             List<String> own = new ArrayList<>();
             own.add(facts.get(0));
-            facts.stream().filter(f -> f.contains("wallet") || f.startsWith("A parent says yes") || f.startsWith(RULE))
+            facts.stream().filter(f -> f.contains("wallet") || f.contains("pocket money") || f.startsWith("A parent says yes") || f.startsWith(RULE))
                     .map(f -> kid == null ? f : toYou(f, kid.name()))
                     .forEach(own::add);
             Verdict v = kid != null && kid.walletCovers() ? Verdict.FITS : Verdict.DOES_NOT_FIT;
@@ -176,8 +181,13 @@ public class AffordabilityService {
             Money wallet = new Money(c.walletBalanceMinor(), cur);
             boolean covers = c.covers();
             MoneyView jar = c.jar() == null ? null : MoneyView.of(new Money(c.jarMinor(), cur));
+            long weekly = wallets.weeklyPocketMinor(me.familyId(), who);
+            long shortMinor = Math.max(0, c.walletMinor() - c.walletBalanceMinor());
+            Integer weeksOfPocket = weekly > 0 ? (int) weeksFor(amountMinor, weekly) : null;
+            Integer weeksToSave = weekly > 0 ? (int) weeksFor(shortMinor, weekly) : null;
             kid = new KidSide(who, member.name(), MoneyView.of(wallet), covers,
-                    MoneyView.of(wallet.minus(new Money(c.walletMinor(), cur))), c.jar() == null ? null : c.jar().name(), jar);
+                    MoneyView.of(wallet.minus(new Money(c.walletMinor(), cur))), c.jar() == null ? null : c.jar().name(), jar,
+                    weekly > 0 ? MoneyView.of(new Money(weekly, cur)) : null, weeksOfPocket, weeksToSave);
             if (c.jar() != null) {
                 facts.add(member.name() + "'s " + c.jar().name().toLowerCase(java.util.Locale.ROOT) + " jar has "
                           + jar.text() + " and the wallet " + MoneyView.of(wallet).text() + (covers
@@ -187,6 +197,10 @@ public class AffordabilityService {
                 facts.add(member.name() + "'s wallet has " + MoneyView.of(wallet).text() + (covers
                         ? ", enough for this."
                         : ", " + MoneyView.of(amount.minus(wallet)).text() + " short."));
+            }
+            if (weeksOfPocket != null) {
+                facts.add("That is " + weeks(weeksOfPocket) + " of " + member.name() + "'s pocket money"
+                          + (weeksToSave != null && weeksToSave > 0 ? ", and " + weeks(weeksToSave) + " more saving would cover it." : "."));
             }
 
             RuleEngine.Result r = RuleEngine.check(rules.activeFor(me.familyId(), who),
@@ -223,5 +237,14 @@ public class AffordabilityService {
     }
 
     private record Member(String name, boolean child) {
+    }
+
+    /** Whole weeks of pocket money for an amount, rounded up: 130 dirhams at 60 a week is 3 weeks. */
+    static long weeksFor(long amountMinor, long weeklyMinor) {
+        return amountMinor <= 0 ? 0 : (amountMinor + weeklyMinor - 1) / weeklyMinor;
+    }
+
+    private static String weeks(int n) {
+        return n == 1 ? "about 1 week" : "about " + n + " weeks";
     }
 }

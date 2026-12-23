@@ -7,6 +7,7 @@ import { FamilyRule, rulesApi } from "@/lib/live";
 import { FoodProfile, mealsApi } from "@/lib/meals";
 import { kids } from "@/lib/sample";
 import { KidMonth, summaryApi } from "@/lib/summary";
+import { KidLessons, lessonsApi } from "@/lib/lessons";
 import { AgentChat } from "../../agent-chat";
 import { MemberForm } from "../../member-form";
 import { NotifyCard } from "../../live-ui";
@@ -26,6 +27,7 @@ export default function FamilyPage() {
   const [ruleNote, setRuleNote] = useState<string | null>(null);
   const [kidPages, setKidPages] = useState<Record<string, KidMonth>>({});
   const [adding, setAdding] = useState<"PARENT" | "CHILD" | null>(null);
+  const [learning, setLearning] = useState<KidLessons[] | null>(null);
 
   const loadRules = () => rulesApi.list().then(setRules).catch(() => setRules([]));
   const loadMembers = () => api.members().then((all) => {
@@ -37,6 +39,7 @@ export default function FamilyPage() {
     if (!me) return;
     loadMembers();
     loadRules();
+    lessonsApi.family().then(setLearning).catch(() => setLearning(null));
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [me]);
 
@@ -118,6 +121,26 @@ export default function FamilyPage() {
           )}
           <button type="button" className="quiet" onClick={() => setAdding("CHILD")}>Add a child</button>
         </div>
+      )}
+
+      {learning && learning.length > 0 && (
+        <section className="card" style={{ display: "grid", gap: 8 }} aria-label="What the kids are learning">
+          <p className="card-title" style={{ margin: 0 }}>What the kids are learning</p>
+          <p className="muted" style={{ margin: 0 }}>
+            Six one-minute money lessons in the kids&apos; Learn tab: needs and wants, saving first, waiting a day, comparing prices, small spends and sharing.
+          </p>
+          <div className="rows">
+            {learning.map((k) => (
+              <div className="row" key={k.memberId} style={{ display: "grid", gap: 4, padding: "8px 0" }}>
+                <span><b>{k.name}</b> · {k.done} of {k.total} lessons done</span>
+                <Progress percent={k.total ? Math.round((k.done / k.total) * 100) : 0} label={`${k.done} of ${k.total} lessons`} thin />
+                <span className="muted" style={{ fontSize: 14 }}>
+                  {k.finished.length ? `Finished: ${k.finished.join(", ")}` : "Not started yet. Try one together."}
+                </span>
+              </div>
+            ))}
+          </div>
+        </section>
       )}
 
       <section className="stack" style={{ gap: 10 }}>

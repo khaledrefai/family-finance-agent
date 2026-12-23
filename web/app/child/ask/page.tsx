@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import { api } from "@/lib/api";
 import { jarLabel } from "@/lib/live";
@@ -8,7 +9,7 @@ import { AgentChat } from "../../agent-chat";
 import { PriceResults, useSearchStep } from "../../price-results";
 import { Loading } from "../../ui";
 import { useSession } from "../../use-session";
-import { BuddySays, CamelSearching } from "../kid-ui";
+import { BuddySays, Camel, CamelSearching } from "../kid-ui";
 
 // Kid Ask: tell the agent what I bought, find the best price for something I want and ask a parent for it,
 // or ask for something directly. Nobody pastes links: the kid says what it is and the app searches the shops
@@ -17,6 +18,8 @@ import { BuddySays, CamelSearching } from "../kid-ui";
 // so nobody taps again thinking nothing happened. The core also treats a repeat of the same ask as the same request.
 // Two big choices first, "I bought something" and "I want something", so a 9-year-old only sees one job at a time.
 // Asking for something the shops don't have is folded under the search.
+// Before the shops' offers show, "Stop and think" turns the price into weeks of the kid's own pocket money (the core
+// works it out) and asks "Need or want?", one tap, so every ask is also a small money lesson.
 const IDEAS = ["Sony WH-CH720N headphones", "wireless headphones", "LEGO building set", "Nintendo Switch game"];
 
 export default function ChildAsk() {
@@ -34,6 +37,7 @@ export default function ChildAsk() {
   const step = useSearchStep(finding);
   const [mode, setMode] = useState<"bought" | "want">("bought");
   const [own, setOwn] = useState(false);
+  const [thought, setThought] = useState<"need" | "want" | null>(null);
   // Home's "Tell me in Ask" opens on what I bought; ?do=want opens on what I want
   useEffect(() => {
     if (new URLSearchParams(window.location.search).get("do") === "want") setMode("want");
@@ -65,6 +69,7 @@ export default function ChildAsk() {
     setSent(null);
     setFound(null);
     setSentOffers({});
+    setThought(null);
     try {
       setFound(await findPrices(text));
       setError(null);
@@ -204,8 +209,12 @@ export default function ChildAsk() {
               {c.assessment?.needsParent ? " A parent says yes first." : ""}
             </p>
           ) : null}
+          {!blocked && c.best && (
+            <StopAndThink weeks={wallet?.weeksOfPocket ?? null} toSave={wallet?.weeksToSave ?? null}
+                          weekly={wallet?.pocketWeekly?.text ?? null} thought={thought} onThink={setThought} young={young} />
+          )}
           <Notice at="offer" />
-          {!blocked && <PriceResults comparison={c} action={sending ? "Sending…" : "Ask for this one"} onPick={ask} busy={sending || askedOne} done={sentOffers} />}
+          {!blocked && (thought || !c.best) && <PriceResults comparison={c} action={sending ? "Sending…" : "Ask for this one"} onPick={ask} busy={sending || askedOne} done={sentOffers} />}
           <p className="trust">Prices and totals are worked out by the app from the shops&apos; own prices. Your parent sees the same comparison.</p>
         </section>
       )}
@@ -232,5 +241,53 @@ export default function ChildAsk() {
       </>}
       {error && <p className="error" role="alert">{error}</p>}
     </div>
+  );
+}
+
+/**
+ * "Stop and think" before asking: the price as weeks of my own pocket money (from the core, drawn as one coin a week,
+ * green for the weeks my jar and wallet already cover), then one tap on "I need it" or "I want it". Both are fine;
+ * the camel just says what a smart next step is. The shops' offers show after the tap.
+ */
+function StopAndThink({ weeks, toSave, weekly, thought, onThink, young }: {
+  weeks: number | null; toSave: number | null; weekly: string | null; thought: "need" | "want" | null;
+  onThink: (t: "need" | "want") => void; young: boolean;
+}) {
+  const covered = weeks !== null && toSave !== null ? Math.max(0, weeks - toSave) : 0;
+  return (
+    <section className="card think-card" aria-label="Stop and think">
+      <div className="row" style={{ padding: 0, alignItems: "center" }}>
+        <p className="card-title" style={{ margin: 0 }}>Stop and think</p>
+        <Camel size={young ? 56 : 48} />
+      </div>
+      {weeks !== null && weeks > 0 && (
+        <>
+          <div className="think-weeks">
+            <b>{weeks}</b>
+            <span>{weeks === 1 ? "week" : "weeks"} of your pocket money{weekly ? ` (${weekly} a week)` : ""}</span>
+          </div>
+          <div className="week-coins" role="img" aria-label={`${weeks} weeks, ${covered} already saved`}>
+            {Array.from({ length: Math.min(weeks, 40) }, (_, i) => <span key={i} className={i < covered ? "saved" : undefined} />)}
+          </div>
+          {toSave !== null && (
+            <p className="muted" style={{ margin: 0 }}>
+              {toSave === 0 ? "Your saved money already covers it." : `About ${toSave} more ${toSave === 1 ? "week" : "weeks"} of saving would cover it.`}
+            </p>
+          )}
+        </>
+      )}
+      <p style={{ margin: 0 }}><b>Is it something you need, or something you want?</b></p>
+      <div className="kid-choice small" role="group" aria-label="Need or want?">
+        <button type="button" className={thought === "need" ? "on" : undefined} aria-pressed={thought === "need"} onClick={() => onThink("need")}>I need it</button>
+        <button type="button" className={thought === "want" ? "on" : undefined} aria-pressed={thought === "want"} onClick={() => onThink("want")}>I want it</button>
+      </div>
+      {thought === "need" && <p className="turn-agent" style={{ margin: 0 }}>Then asking a parent makes sense. Pick the best shop below.</p>}
+      {thought === "want" && (
+        <p className="turn-agent" style={{ margin: 0 }}>
+          Wants are fine. If you still want it tomorrow, ask. Or save for it and it&apos;s all yours.{" "}
+          <Link href="/child/learn?lesson=wait-a-day" className="link">Lesson: Wait a day</Link>
+        </p>
+      )}
+    </section>
   );
 }

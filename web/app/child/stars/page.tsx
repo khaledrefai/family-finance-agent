@@ -12,6 +12,7 @@ import { BigStar, BuddySays, Race, SmallStar, StickerArt } from "../kid-ui";
 // the sticker book follows my own goal (the demo family keeps its sample stickers).
 const EARN = [
   ["Tell me what you bought", 1],
+  ["Finish a money lesson in Learn", 2],
   ["A week you save as planned", 2],
   ["Reach a goal milestone", 5],
 ] as const;
@@ -93,7 +94,7 @@ export default function StarsPage() {
       </section>
 
       <BuddySays>
-        <p>Stars are for keeping track and saving. They are not money, and nobody loses them.</p>
+        <p>Stars are for keeping track, learning and saving. They are not money, and nobody loses them.</p>
       </BuddySays>
     </div>
   );

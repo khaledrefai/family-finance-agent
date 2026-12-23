@@ -285,3 +285,57 @@ export function Race({ runners, me }: { runners: { name: string; percent: number
 export function Avatar({ name }: { name: string }) {
   return <span className="avatar" aria-hidden="true">{name.slice(0, 1)}</span>;
 }
+
+// A small drawing for each money lesson (the core names it: scale, jar, clock, tag, coins, heart).
+export function LessonArt({ art, size = 56 }: { art: string; size?: number }) {
+  const line = "var(--kid-line)";
+  return (
+    <svg width={size} height={size} viewBox="0 0 64 64" aria-hidden="true" className="lesson-art">
+      <rect x="2" y="2" width="60" height="60" rx="18" fill="var(--kid-a-wash)" stroke={line} strokeWidth="2.5" />
+      {art === "scale" && (
+        <>
+          <path d="M32 14v34M18 48h28M14 22h36" stroke={line} strokeWidth="3" strokeLinecap="round" />
+          <path d="M8 36l6-14 6 14z" fill="var(--kid-mint)" stroke={line} strokeWidth="2.5" strokeLinejoin="round" />
+          <path d="M44 36l6-14 6 14z" fill="var(--kid-sun)" stroke={line} strokeWidth="2.5" strokeLinejoin="round" />
+        </>
+      )}
+      {art === "jar" && (
+        <>
+          <rect x="18" y="14" width="28" height="6" rx="2" fill="var(--kid-sand)" stroke={line} strokeWidth="2.5" />
+          <path d="M20 20h24v26a6 6 0 0 1-6 6H26a6 6 0 0 1-6-6z" fill="var(--kid-glass)" stroke={line} strokeWidth="2.5" />
+          <circle cx="28" cy="44" r="4" fill="var(--kid-sun)" stroke={line} strokeWidth="2" />
+          <circle cx="37" cy="42" r="4" fill="var(--kid-sun)" stroke={line} strokeWidth="2" />
+          <circle cx="32" cy="35" r="4" fill="var(--kid-sun)" stroke={line} strokeWidth="2" />
+        </>
+      )}
+      {art === "clock" && (
+        <>
+          <circle cx="32" cy="34" r="17" fill="var(--kid-card)" stroke={line} strokeWidth="3" />
+          <path d="M32 24v10l7 5" stroke={line} strokeWidth="3" strokeLinecap="round" strokeLinejoin="round" />
+          <path d="M22 12l-6 5M42 12l6 5" stroke={line} strokeWidth="3" strokeLinecap="round" />
+        </>
+      )}
+      {art === "tag" && (
+        <>
+          <path d="M14 30V16a2 2 0 0 1 2-2h14l20 20-16 16z" fill="var(--kid-sun)" stroke={line} strokeWidth="2.5" strokeLinejoin="round" />
+          <circle cx="22" cy="22" r="3" fill="var(--kid-card)" stroke={line} strokeWidth="2" />
+          <path d="M26 36l10-2M28 42l8-2" stroke={line} strokeWidth="2.5" strokeLinecap="round" />
+        </>
+      )}
+      {art === "coins" && (
+        <>
+          <ellipse cx="22" cy="46" rx="10" ry="4" fill="var(--kid-sun)" stroke={line} strokeWidth="2.5" />
+          <ellipse cx="22" cy="40" rx="10" ry="4" fill="var(--kid-sun)" stroke={line} strokeWidth="2.5" />
+          <ellipse cx="42" cy="46" rx="10" ry="4" fill="var(--kid-sun)" stroke={line} strokeWidth="2.5" />
+          <ellipse cx="42" cy="40" rx="10" ry="4" fill="var(--kid-sun)" stroke={line} strokeWidth="2.5" />
+          <ellipse cx="42" cy="34" rx="10" ry="4" fill="var(--kid-sun)" stroke={line} strokeWidth="2.5" />
+          <ellipse cx="42" cy="28" rx="10" ry="4" fill="var(--kid-sun)" stroke={line} strokeWidth="2.5" />
+          <path d="M30 16l6 0M33 13v6" stroke={line} strokeWidth="2.5" strokeLinecap="round" />
+        </>
+      )}
+      {art === "heart" && (
+        <path d="M32 50s-16-9-16-20a8 8 0 0 1 16-3 8 8 0 0 1 16 3c0 11-16 20-16 20z" fill="var(--kid-pink)" stroke={line} strokeWidth="2.5" strokeLinejoin="round" />
+      )}
+    </svg>
+  );
+}
