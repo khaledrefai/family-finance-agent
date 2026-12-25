@@ -80,9 +80,14 @@ public class MoneyFacts {
         long spendable = 0;
         for (AccountFact a : accounts) {
             if (a.isCard()) {
-                Bill b = CardBillEngine.forecast(card(a, currency), cardLines.getOrDefault(a.id(), List.of()), today);
-                bills.put(a.id(), b);
-                dues.add(new CardDue(a.id(), a.label(), b.dueOn(), b.bill().minor()));
+                List<CardLine> lines = cardLines.getOrDefault(a.id(), List.of());
+                Bill closed = CardBillEngine.closedUnpaid(card(a, currency), lines, today);
+                Bill next = CardBillEngine.forecast(card(a, currency), lines, today);
+                bills.put(a.id(), closed == null ? next : closed);
+                if (closed != null) {
+                    dues.add(new CardDue(a.id(), a.label(), closed.dueOn(), closed.bill().minor()));
+                }
+                dues.add(new CardDue(a.id(), a.label(), next.dueOn(), next.bill().minor()));
             } else if (a.isSpendable()) {
                 spendable = Math.addExact(spendable, a.balanceMinor());
             }

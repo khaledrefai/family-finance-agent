@@ -130,6 +130,16 @@ class CashflowEngineTest {
     }
 
     @Test
+    void an_earlier_bill_on_the_same_card_still_counts() {
+        CashflowEngine e = engine(List.of(), List.of(), 1_230_000, List.of(
+                new CardDue(CARD, "Visa", LocalDate.of(2026, 11, 13), 595_000),
+                new CardDue(CARD, "Visa", LocalDate.of(2026, 12, 13), 30_000)), List.of());
+        LocalDate due = LocalDate.of(2026, 12, 13);
+        assertThat(e.freeOn(due, null).free()).isEqualTo(e.freeOn(due, CARD).free().minus(Money.aed(30_000)));
+        assertThat(e.freeOn(due, CARD).why()).extracting(l -> l.label()).contains("Other card bills due by then");
+    }
+
+    @Test
     void goals_are_funded_in_priority_order_until_full() {
         GoalFact buffer = new GoalFact(UUID.randomUUID(), "Buffer", Tier.SURVIVAL, 2_500_000, 1_000_000, 500_000L, null, 10);
         GoalFact trip = new GoalFact(UUID.randomUUID(), "Trip", Tier.GOOD_LIFE, 1_200_000, 360_000, 150_000L, null, 50);

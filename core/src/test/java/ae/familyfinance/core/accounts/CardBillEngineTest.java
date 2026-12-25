@@ -41,4 +41,51 @@ class CardBillEngineTest {
         Bill b = CardBillEngine.withPurchase(VISA, List.of(), TODAY, 30_000);
         assertThat(b.bill().minor()).isEqualTo(625_000);
     }
+
+    // The statement closed on 26 October and its payment is due on 13 November.
+    private static final LocalDate AFTER_STATEMENT = LocalDate.of(2026, 10, 28);
+
+    @Test
+    void a_closed_statement_stays_due_on_its_own_date() {
+        List<CardLine> lines = List.of(new CardLine(TODAY, 8_500), new CardLine(AFTER_STATEMENT, 10_000));
+        Bill open = CardBillEngine.closedUnpaid(VISA, lines, AFTER_STATEMENT);
+        assertThat(open.statementOn()).isEqualTo(LocalDate.of(2026, 10, 26));
+        assertThat(open.dueOn()).isEqualTo(LocalDate.of(2026, 11, 13));
+        assertThat(open.bill().minor()).isEqualTo(603_500);
+
+        Bill next = CardBillEngine.forecast(VISA, lines, AFTER_STATEMENT);
+        assertThat(next.dueOn()).isEqualTo(LocalDate.of(2026, 12, 13));
+        assertThat(next.bill().minor()).isEqualTo(10_000);
+        assertThat(next.owedNow().minor()).isEqualTo(613_500);
+    }
+
+    @Test
+    void a_payment_after_the_statement_comes_off_the_closed_bill() {
+        assertThat(CardBillEngine.closedUnpaid(VISA, List.of(new CardLine(AFTER_STATEMENT, -200_000)), AFTER_STATEMENT)
+                .bill().minor()).isEqualTo(395_000);
+        assertThat(CardBillEngine.closedUnpaid(VISA, List.of(new CardLine(AFTER_STATEMENT, -595_000)), AFTER_STATEMENT))
+                .isNull();
+    }
+
+    @Test
+    void a_balance_typed_after_the_statement_counts_as_due_on_the_earlier_date() {
+        Card typedLater = new Card(VISA.id(), "Visa", 595_000, AFTER_STATEMENT, 2_000_000, 26, 13, "AED");
+        List<CardLine> lines = List.of(new CardLine(LocalDate.of(2026, 10, 27), 20_000)); // inside the typed balance
+        assertThat(CardBillEngine.closedUnpaid(typedLater, lines, AFTER_STATEMENT).bill().minor()).isEqualTo(575_000);
+        assertThat(CardBillEngine.forecast(typedLater, lines, AFTER_STATEMENT).bill().minor()).isEqualTo(20_000);
+    }
+
+    @Test
+    void no_closed_bill_once_its_due_date_has_passed() {
+        assertThat(CardBillEngine.closedUnpaid(VISA, List.of(), TODAY)).isNull();
+        assertThat(CardBillEngine.closedUnpaid(VISA, List.of(), LocalDate.of(2026, 11, 13))).isNotNull();
+        assertThat(CardBillEngine.closedUnpaid(VISA, List.of(), LocalDate.of(2026, 11, 14))).isNull();
+    }
+
+    @Test
+    void a_purchase_after_the_statement_lands_on_the_next_bill() {
+        Bill b = CardBillEngine.withPurchase(VISA, List.of(), AFTER_STATEMENT, 30_000);
+        assertThat(b.dueOn()).isEqualTo(LocalDate.of(2026, 12, 13));
+        assertThat(b.bill().minor()).isEqualTo(30_000);
+    }
 }

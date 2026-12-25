@@ -11,6 +11,8 @@ import java.util.UUID;
  * Forecasts a credit card's next bill from what the family typed in, with no bank link:
  * what was owed on the as-of date, plus card payments logged after it up to the next statement,
  * minus any card payments (transfers into the card) logged after it.
+ * A statement that has closed keeps its own due date until that day passes ({@link #closedUnpaid}); only what came
+ * after it lands on the next statement ({@link #forecast}).
  */
 public final class CardBillEngine {
 
@@ -33,6 +35,7 @@ public final class CardBillEngine {
     private CardBillEngine() {
     }
 
+    /** The bill of the coming statement, without what is still to pay on the closed one. */
     public static Bill forecast(Card card, List<CardLine> lines, LocalDate today) {
         LocalDate statement = Schedules.nextStatement(today, card.statementDay());
         LocalDate due = Schedules.dueAfter(statement, card.dueDay());
@@ -51,9 +54,44 @@ public final class CardBillEngine {
             }
         }
         Money limit = new Money(card.limitMinor(), card.currency());
-        bill = bill.max(Money.zero(card.currency()));
+        bill = bill.minus(closedOwed(card, lines, today)).max(Money.zero(card.currency()));
         owedNow = owedNow.max(Money.zero(card.currency()));
         return new Bill(card.id(), statement, due, bill, owedNow, owedNow.percentOf(limit), owedNow.compareTo(limit) > 0);
+    }
+
+    /** The last closed statement's bill, while it still waits to be paid; null if it is paid or its due date has passed. */
+    public static Bill closedUnpaid(Card card, List<CardLine> lines, LocalDate today) {
+        Money owed = closedOwed(card, lines, today);
+        if (!owed.isPositive()) {
+            return null;
+        }
+        LocalDate statement = Schedules.previousStatement(today, card.statementDay());
+        Bill next = forecast(card, lines, today);
+        return new Bill(card.id(), statement, Schedules.dueAfter(statement, card.dueDay()), owed, next.owedNow(),
+                next.usedPercent(), next.overLimit());
+    }
+
+    /**
+     * What is still to pay on the closed statement. Payments since then come off it first. A balance typed after the
+     * statement can't be split for sure, so all of it but the purchases logged since counts as due on the earlier date.
+     */
+    private static Money closedOwed(Card card, List<CardLine> lines, LocalDate today) {
+        LocalDate statement = Schedules.previousStatement(today, card.statementDay());
+        Money owed = new Money(card.owedMinor(), card.currency());
+        if (Schedules.dueAfter(statement, card.dueDay()).isBefore(today)) {
+            return Money.zero(card.currency());
+        }
+        for (CardLine l : lines) {
+            Money amount = new Money(l.minor(), card.currency());
+            boolean typedIn = !l.on().isAfter(card.asOf());
+            boolean afterStatement = l.on().isAfter(statement);
+            if (typedIn && afterStatement && l.minor() > 0) {
+                owed = owed.minus(amount);
+            } else if (!typedIn && (!afterStatement || l.minor() < 0)) {
+                owed = owed.plus(amount);
+            }
+        }
+        return owed.max(Money.zero(card.currency()));
     }
 
     /** The same forecast with one more purchase on the card today (the card check before buying). */

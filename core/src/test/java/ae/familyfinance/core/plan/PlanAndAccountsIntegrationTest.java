@@ -11,7 +11,10 @@ import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.ResultActions;
+import org.springframework.transaction.annotation.Transactional;
 
+import java.time.LocalDate;
+import java.time.ZoneId;
 import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -82,6 +85,29 @@ class PlanAndAccountsIntegrationTest extends PostgresIntegrationTest {
                 .header("Authorization", login("omar"))).andExpect(status().isOk()));
         assertThat(check.get("fits").asBoolean()).isFalse();
         assertThat(check.get("line").asText()).startsWith("This card's bill on ").contains("AED 6,250", "only");
+    }
+
+    @Test
+    @Transactional // rolled back, so the other tests keep the seeded card
+    void a_card_bill_keeps_its_due_date_after_the_statement_closes() throws Exception {
+        String omar = login("omar");
+        LocalDate today = LocalDate.now(ZoneId.of("Asia/Dubai"));
+        LocalDate due = today.plusDays(10);
+        jdbc.update("UPDATE money_account SET balance_as_of = ?, statement_day = ?, due_day = ? WHERE id = ?::uuid",
+                today.minusDays(2), today.minusDays(2).getDayOfMonth(), due.getDayOfMonth(), VISA);
+
+        JsonNode upcoming = read(mvc.perform(get("/api/plan/cashflow").header("Authorization", omar))
+                .andExpect(status().isOk())).get("upcoming");
+        assertThat(upcoming).anySatisfy(u -> {
+            assertThat(u.get("name").asText()).isEqualTo("Omar's Visa, full balance");
+            assertThat(u.get("dueOn").asText()).isEqualTo(due.toString());
+            assertThat(u.get("amount").get("text").asText()).isEqualTo("AED 5,950");
+        });
+        // A purchase today is on the statement after that one
+        JsonNode check = read(mvc.perform(get("/api/accounts/" + VISA + "/card-check").param("amount", "300")
+                .header("Authorization", omar)).andExpect(status().isOk()));
+        assertThat(check.get("line").asText()).contains("would be AED 300");
+        assertThat(LocalDate.parse(check.get("dueOn").asText())).isAfter(due);
     }
 
     @Test
