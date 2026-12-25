@@ -6,7 +6,7 @@ import { aed } from "@/lib/api";
 import { advice, BudgetMonth, useLive } from "@/lib/live";
 import { MealsBoard, mealsApi } from "@/lib/meals";
 import { budgets } from "@/lib/sample";
-import { BudgetBar, Loading, MonthColumns } from "../../../ui";
+import { BudgetBar, Loading } from "../../../ui";
 import { useSession } from "../../../use-session";
 import { MoneyHeader } from "../money-tabs";
 
@@ -21,7 +21,6 @@ export default function BudgetsPage() {
     if (me) mealsApi.board().then(setMeals).catch(() => {});
   }, [me]);
   if (!me) return <Loading />;
-  const h = budgets.history;
   const bars = live && month
     ? month.lines.map((l) => ({ name: l.label, spentMinor: l.spent.minor, limitMinor: l.limit.minor, fill: l.fillBp / 100,
         past: l.pastBp / 100, overMinor: l.over.minor || undefined, href: `/parent/money/budgets/spending?c=${l.category}` }))
@@ -47,27 +46,6 @@ export default function BudgetsPage() {
       </section>
 
       {meals && <FoodWeek meals={meals} />}
-
-      {/* The history and the advice are the demo family's sample; a real family doesn't see them */}
-      {me.demo && <>
-      <section className="card">
-        <p className="card-title">Everyday spending, last 6 months</p>
-        <p className="muted" style={{ margin: "2px 0 10px" }}>Dashed line: the AED 7,390 monthly budget</p>
-        <MonthColumns
-          height={128}
-          months={h.months.map((c) => ({ m: c.m, share: c.share, amountMinor: c.spentMinor, tone: c.soFar ? "soft" : undefined }))}
-          refShare={h.budgetShare}
-          refLabel="7,390"
-          label="May 7,100, June 7,800, July 8,300, August 7,450, September 6,900, October 7,150 so far. June, July and August were over budget."
-        />
-        <p style={{ marginTop: 10, fontSize: 14 }}>{h.note}</p>
-      </section>
-
-      <Link href="/parent" className="alert" style={{ background: "var(--chit)", color: "var(--ink)", border: "1px solid var(--ink)" }}>
-        <span style={{ flex: 1 }}><b>Advice:</b> cut entertainment to AED 600 for November and December.</span>
-        <span aria-hidden="true">›</span>
-      </Link>
-      </>}
     </div>
   );
 }

@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useEffect, useState } from "react";
 import { aed, api, MemberView, plain } from "@/lib/api";
 import { advice as adviceApi, BudgetMonth, CardCheck, core, dayLongMonth, Goal, useAccounts, useLive, useMoney, WaysToSave } from "@/lib/live";
-import { advice, familyGoal, waysToSave } from "@/lib/sample";
+import { familyGoal, waysToSave } from "@/lib/sample";
 import { Chit } from "../chit";
 import { MoneyCheck } from "../money-check";
 import { BellLink } from "../live-ui";
@@ -21,7 +21,6 @@ import { FeedbackBanner } from "../feedback-banner";
 // The Waiting list updates live: when a kid asks on their phone, it lands here without a reload (week 5).
 // Requests, bills, cards, free cash and the family goal come from the core's money engine.
 // Overspend alerts come from the budget engine, and "Ways to save" from the engine with the Planner's words.
-// The one piece of advice is still a sample figure.
 // The month the summary link names: today's month in the UAE, like the core's clock.
 const THIS_MONTH = new Intl.DateTimeFormat("en-GB", { month: "long", timeZone: "Asia/Dubai" }).format(new Date());
 
@@ -29,9 +28,8 @@ export default function TodayPage() {
   const { me, requests, error, setError, reload, logout } = useSession("PARENT");
   const [members, setMembers] = useState<MemberView[]>([]);
   const [justDecided, setJustDecided] = useState<string | null>(null);
-  const [adviceState, setAdviceState] = useState<"open" | "accepted" | "later">("open");
   // Ways to save: each tip can be dismissed or snoozed to next month. Live, the core keeps that for the family.
-  // The advice and the tips show one at a time; Next idea moves along.
+  // The tips show one at a time; Next idea moves along.
   const [tipState, setTipState] = useState<Record<string, "dismissed" | "snoozed">>({});
   const [snoozed, setSnoozed] = useState(false);
   const [ideaAt, setIdeaAt] = useState(0);
@@ -83,16 +81,13 @@ export default function TodayPage() {
 
   if (!me) return <Loading />;
 
-  // A real family never sees the demo family's sample advice, tips or goal
+  // A real family never sees the demo family's sample tips or goal
   const tips = (waysLive && ways
     ? ways.tips
     : me.demo ? waysToSave.tips.map((t) => ({ key: t.id, title: t.title, text: t.text, why: t.why })) : []
   ).filter((t) => !tipState[t.key]);
   const tipMonth = waysLive && ways ? ways.monthLabel : waysToSave.month;
-  const ideas: Idea[] = [
-    ...(adviceState === "open" && me.demo ? [{ key: "advice", title: advice.title, text: advice.text, why: advice.why, advice: true }] : []),
-    ...tips.map((t) => ({ key: t.key, title: t.title, text: t.text, why: t.why })),
-  ];
+  const ideas: Idea[] = tips.map((t) => ({ key: t.key, title: t.title, text: t.text, why: t.why }));
   const idea = ideas.length ? ideas[ideaAt % ideas.length] : null;
   const pending = requests.filter((r) => r.status === "PENDING");
   const decided = requests.filter((r) => r.status !== "PENDING" && r.id !== justDecided);
@@ -266,30 +261,21 @@ export default function TodayPage() {
         <Link href="/parent/money#bills" className="link">All bills</Link>
       </section>
 
-      {(idea || adviceState === "accepted") && (
+      {idea && (
         <section className="card idea" aria-live="polite">
           <div className="row" style={{ padding: 0 }}>
             <span className="card-title">Ways to save</span>
             <span className="muted">{ideas.length > 1 ? `${(ideaAt % ideas.length) + 1} of ${ideas.length}` : tipMonth}</span>
           </div>
-          {adviceState === "accepted" && (
-            <p className="done-line" role="status">Done. Entertainment is AED 600 a month for November and December. You can change it in Money, Budgets.</p>
-          )}
           {snoozed && <p className="muted" role="status">Snoozed tips come back next month.</p>}
           {idea && (
             <>
               <p className="label" style={{ margin: 0 }}>{idea.title}</p>
               <p>{idea.text}</p>
-              {idea.advice ? (
-                <div className="actions" style={{ marginTop: 2 }}>
-                  <button onClick={() => setAdviceState("accepted")}>Accept</button>
-                  <button className="quiet" onClick={() => setAdviceState("later")}>Not now</button>
-                </div>
-              ) : null}
               <div className="tip-actions">
                 <button type="button" className="text" onClick={() => setIdeaWhy(idea)}>Why this?</button>
-                {!idea.advice && <button type="button" className="text" onClick={() => tip(idea.key, "snoozed")}>Snooze a month</button>}
-                {!idea.advice && <button type="button" className="text" onClick={() => tip(idea.key, "dismissed")}>Dismiss</button>}
+                <button type="button" className="text" onClick={() => tip(idea.key, "snoozed")}>Snooze a month</button>
+                <button type="button" className="text" onClick={() => tip(idea.key, "dismissed")}>Dismiss</button>
                 {ideas.length > 1 && <button type="button" className="text" onClick={() => setIdeaAt((i) => i + 1)}>Next idea</button>}
               </div>
               {idea.key === "outings" && <Link href="/parent/plan/outings" className="link">Plan cheaper outings ›</Link>}
@@ -358,7 +344,7 @@ export default function TodayPage() {
 
       {ideaWhy && (
         <WhySheet
-          title={ideaWhy.advice ? "Why I suggested this" : "Why this tip"}
+          title="Why this tip"
           groups={[{ heading: "The numbers behind it", rows: ideaWhy.why }]}
           onClose={() => setIdeaWhy(null)}
         />
@@ -422,7 +408,7 @@ function StartHere({ familyId, hasBalance, hasSpending, kids }: { familyId: stri
   );
 }
 
-type Idea = { key: string; title: string; text: string; why: { label: string; value: string }[]; advice?: boolean };
+type Idea = { key: string; title: string; text: string; why: { label: string; value: string }[] };
 
 // The engine's card check for one request on one card: shown only when the bill would not be covered.
 function LiveCardWarning({ accountId, amountMinor, isCard }: { accountId: string; amountMinor: number; isCard: boolean }) {

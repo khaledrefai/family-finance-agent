@@ -669,7 +669,25 @@ public final class CashflowEngine {
                 .filter(i -> incomeDates(i, next, next).contains(next))
                 .map(IncomeFact::name).findFirst().orElse("Pay");
         Projection p = freeOn(next.minusDays(1), null);
-        return new UntilNextIncome(next, label, view(p.free()), p.why());
+        Money free = p.free();
+        List<Line> why = new ArrayList<>(p.why());
+        for (Occurrence o : gapsFromCashNow(next.minusDays(1))) {
+            free = free.minus(o.shortBy());
+            why.add(new Line("Kept for " + o.commitment().name() + " on " + DAY_MONTH.format(o.on()) + ", its reserve is short",
+                    view(o.shortBy().negate()), null));
+        }
+        return new UntilNextIncome(next, label, view(free), why);
+    }
+
+    /**
+     * Reserve gaps due after {@code date} (so {@link #freeOn} hasn't counted them) but before the next pay day. No more
+     * reserve is set aside before those payments, so the gap comes out of the money the family has now: it isn't free
+     * to spend, even when a smaller income arrives first.
+     */
+    private List<Occurrence> gapsFromCashNow(LocalDate date) {
+        LocalDate nextPayDay = payDate(0).isAfter(f.today()) ? payDate(0) : payDate(1);
+        return lumpy.stream().filter(o -> o.state() == State.SHORT && o.on().isAfter(date) && o.on().isBefore(nextPayDay))
+                .sorted(Comparator.comparing(Occurrence::on)).toList();
     }
 
     private List<Occurrence> regularAhead(LocalDate to) {

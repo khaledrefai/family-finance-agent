@@ -93,6 +93,30 @@ class CashflowEngineTest {
     }
 
     @Test
+    void a_reserve_gap_due_before_the_next_pay_day_is_not_free_to_spend_now() {
+        // Paid on the 21st, today is the 25th: nothing more is set aside before the cheque on 8 Nov. The reserve has
+        // 20,000 of 30,000, so the other 10,000 must come from the money in hand, although a smaller income comes first.
+        IncomeFact commission = new IncomeFact(UUID.randomUUID(), "Commission", IncomeKind.VARIABLE, 0, Frequency.MONTHLY,
+                LocalDate.of(2026, 10, 27), 670_000L, List.of());
+        CashflowEngine e = engine(List.of(salary(2_800_000, LocalDate.of(2026, 11, 21)), commission),
+                List.of(cheques("Rent", 2_000_000, LocalDate.of(2026, 11, 8))), 1_230_000, List.of(), List.of());
+        Cashflow.UntilNextIncome until = e.summary().untilNextIncome();
+        assertThat(until.nextIncomeOn()).isEqualTo(LocalDate.of(2026, 10, 27));
+        // 12,300 now − 1 day of everyday (100) − the 10,000 gap
+        assertThat(until.free().minor()).isEqualTo(1_230_000 - 10_000 - 1_000_000);
+        assertThat(until.why()).anyMatch(l -> l.label().startsWith("Kept for Rent on 8 Nov") && l.amount().minor() == -1_000_000);
+    }
+
+    @Test
+    void a_reserve_gap_due_after_the_next_pay_day_is_left_to_that_pay() {
+        CashflowEngine e = engine(List.of(salary(2_800_000, LocalDate.of(2026, 11, 14))),
+                List.of(cheques("Rent", 0, LocalDate.of(2026, 12, 1))), 1_230_000, List.of(), List.of());
+        Cashflow.UntilNextIncome until = e.summary().untilNextIncome();
+        assertThat(until.why()).noneMatch(l -> l.label().startsWith("Kept for"));
+        assertThat(until.free().minor()).isEqualTo(1_230_000 - 190_000);
+    }
+
+    @Test
     void free_on_a_date_counts_cash_now_bills_cards_and_everyday_spending() {
         CashflowEngine e = engine(List.of(salary(2_800_000, LocalDate.of(2026, 11, 14))),
                 List.of(monthly("du", 45_000, LocalDate.of(2026, 11, 1))), 1_230_000,

@@ -99,32 +99,6 @@ export const budgets = {
     { name: "Transport", spentMinor: 64_000, limitMinor: 100_000, fill: 48, past: 0 },
     { name: "Kids' pocket money", spentMinor: 60_000, limitMinor: 69_000, fill: 65.2, past: 0 },
   ],
-  history: {
-    budgetMinor: 739_000,
-    budgetShare: 82,
-    months: [
-      { m: "May", spentMinor: 710_000, share: 79 },
-      { m: "Jun", spentMinor: 780_000, share: 87 },
-      { m: "Jul", spentMinor: 830_000, share: 92 },
-      { m: "Aug", spentMinor: 745_000, share: 83 },
-      { m: "Sep", spentMinor: 690_000, share: 77 },
-      { m: "Oct", spentMinor: 715_000, share: 79, soFar: true },
-    ],
-    note: "Summer ran over three months in a row, mostly entertainment and delivery. October so far is in grey.",
-  },
-};
-
-export const advice = {
-  title: "Advice for November and December",
-  text: "The rent cheque and the term 2 school fees, both in early January, leave AED 2,400 less than usual. Cut entertainment from AED 1,200 to AED 600 a month for November and December, and the summer trip stays on track.",
-  why: [
-    { label: "Free cash in a usual month", value: "AED 9,910" },
-    { label: "Free cash in December", value: "AED 7,510" },
-    { label: "Rent cheque, early January", value: "AED 30,000" },
-    { label: "Rent reserve by then", value: "AED 27,600" },
-    { label: "Entertainment, 3-month average", value: "AED 1,520" },
-    { label: "Saved by the cut, 2 months", value: "AED 1,200" },
-  ],
 };
 
 export const familyGoal = {
@@ -172,7 +146,7 @@ export const kids: Record<string, {
     goalMinor: 30_000,
     savedMinor: 12_000,
     percent: 40,
-    plan: "Save AED 20 a week and do 2 chores, and they're yours by 20 November.",
+    plan: "Save AED 20 a week and do 2 chores, and they'll be yours before you know it.",
     stars: 40,
     starsThisMonth: 40,
     weekly: "AED 100 a week",
