@@ -13,6 +13,7 @@ import { useLiveEvents } from "@/lib/live-stream";
 import { CardWarning, Icon, Loading, Masthead, PayFrom, Progress, TRUST, WhySheet } from "../ui";
 import { useSession } from "../use-session";
 import { FeedbackBanner } from "../feedback-banner";
+import { FreshProgress, freshStart } from "@/lib/fresh-start";
 
 // Today answers one question: does anything need me? In this order: what is free this month (with the three
 // quick actions), Needs you (waiting requests, then only the alerts that need a look), the next three bills,
@@ -44,6 +45,8 @@ export default function TodayPage() {
   const { data: goals } = useLive<Goal[] | null>(() => core.goals(), null, !!me);
   const { data: budgetMonth } = useLive<BudgetMonth | null>(() => adviceApi.budgets(), null, !!me);
   const { data: ways, live: waysLive, setData: setWays } = useLive<WaysToSave | null>(() => adviceApi.waysToSave(), null, !!me);
+  // An open "Start over" plan leads, right under the free money: a day's amount until pay day
+  const { data: freshPlan } = useLive<FreshProgress | null>(async () => (await freshStart.current()) ?? null, null, !!me);
   const { data: week, setData: setWeek } = useLive<WeekPlan | null>(() => notifyApi.week(), null, !!me);
   // A new bill or budget alert, or a wallet payment, can change this week's figures
   useLiveEvents(["BILL_DUE", "CARD_DUE", "OVERSPEND", "WEEKLY_PLAN", "REQUEST_DECIDED"], () => {
@@ -136,7 +139,17 @@ export default function TodayPage() {
       {error && <p className="error" role="alert">{error}</p>}
 
       <section className="hero" aria-label="Free money">
-        {noBalance ? (
+        {freshPlan ? (
+          <>
+            {/* After "Start over" the fresh plan's number leads, so Today and the plan never disagree */}
+            <p className="hero-label">Fresh plan: left to live on until {dayLongMonth(freshPlan.until)}</p>
+            <p className="hero-amount"><span className="cur">AED</span>{plain(freshPlan.leftNow.minor)}</p>
+            <p className="hero-sub">
+              {freshPlan.over ? freshPlan.headline : `About ${freshPlan.perDayNow.text} a day. Bills before pay day are already taken out.`}
+            </p>
+            <Link href="/parent/plan/start-over" className="hero-link">See the fresh plan</Link>
+          </>
+        ) : noBalance ? (
           <>
             <p className="hero-label">Free this month, after bills and budgets</p>
             <p className="hero-amount"><span className="cur">AED</span>{plain(monthly.freeMinor)}</p>
@@ -153,7 +166,10 @@ export default function TodayPage() {
             </p>
           </>
         )}
-        <button type="button" className="hero-link text" onClick={() => setFreeWhy(true)}>What does free mean?</button>
+        {!freshPlan && <button type="button" className="hero-link text" onClick={() => setFreeWhy(true)}>What does free mean?</button>}
+        {!noBalance && !freshPlan && (
+          <Link href="/parent/plan/start-over" className="hero-link">Doesn&apos;t match your bank? Start over</Link>
+        )}
         <nav className="quick" aria-label="Quick actions">
           <Link href="/parent/money/add"><Icon name="plus" />Add spending</Link>
           <Link href="/parent/money#uploads"><Icon name="upload" />Upload receipt</Link>

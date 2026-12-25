@@ -362,6 +362,42 @@ public final class CashflowEngine {
     public record Projection(Money free, List<Line> why) {
     }
 
+    /** One payment the money in hand has to cover before the next pay: a bill, a reserve gap or a card bill. */
+    public record Due(String name, LocalDate on, Money amount, String note) {
+    }
+
+    /**
+     * What must come out of the money in hand from tomorrow up to {@code date}, one line per payment: regular bills,
+     * the gap of a reserve that will be short, card bills, and a short reserve due just after that pay can't reach
+     * in time. The same payments {@link #freeOn} and "free until pay day" count, so the numbers agree.
+     */
+    public List<Due> duesUntil(LocalDate date) {
+        LocalDate today = f.today();
+        List<Due> out = new ArrayList<>();
+        for (CommitmentFact c : active()) {
+            if (c.frequency().isRegular()) {
+                for (Dated d : occurrences(c, today.plusDays(1), date)) {
+                    out.add(new Due(c.name(), d.on(), money(d.minor()), null));
+                }
+            }
+        }
+        for (Occurrence o : lumpy) {
+            if (o.on().isAfter(today) && !o.on().isAfter(date) && o.shortBy().isPositive()) {
+                out.add(new Due(o.commitment().name(), o.on(), o.shortBy(), "The part its reserve won't cover"));
+            }
+        }
+        for (Occurrence o : gapsFromCashNow(date)) {
+            out.add(new Due(o.commitment().name(), o.on(), o.shortBy(), "Due soon after pay, its reserve is short"));
+        }
+        for (CardDue c : f.cardBills()) {
+            if (c.dueOn().isAfter(today) && !c.dueOn().isAfter(date) && c.amountMinor() > 0) {
+                out.add(new Due(c.label() + " bill", c.dueOn(), money(c.amountMinor()), "Credit card"));
+            }
+        }
+        out.sort(Comparator.comparing(Due::on).thenComparing(Due::name));
+        return List.copyOf(out);
+    }
+
     // ------------------------------------------------------------------ income
 
     /** What an income source counts for in a month's plan. */

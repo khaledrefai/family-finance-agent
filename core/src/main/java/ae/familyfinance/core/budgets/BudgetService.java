@@ -211,7 +211,7 @@ public class BudgetService {
         return receipt && !from.equals("Receipt") ? from + ", receipt added" : from;
     }
 
-    static String label(String category) {
+    public static String label(String category) {
         return switch (category) {
             case "GROCERIES" -> "Groceries";
             case "EATING_OUT" -> "Eating out";
@@ -220,6 +220,7 @@ public class BudgetService {
             case "SHOPPING" -> "Shopping";
             case "HOME" -> "Home";
             case "HEALTH" -> "Health";
+            case "UNPLACED" -> "Not sure where";
             default -> category.charAt(0) + category.substring(1).toLowerCase(java.util.Locale.ROOT).replace('_', ' ');
         };
     }
