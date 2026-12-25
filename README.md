@@ -222,7 +222,7 @@ Agent service (the web app reaches it at `/agent/...`): `POST /chat`, `GET /nudg
 
 ## Price search (week 6)
 
-Nobody pastes a link. A kid (Ask, "Something you want") or a parent (Money, Add spending, Compare prices) just says
+Nobody pastes a link. A kid (Chat, "Something you want") or a parent (Money, Add spending, Compare prices) just says
 what it is: "wireless headphones", "Sony WH-CH720N headphones", "air fryer". Then:
 
 1. The **Shopper** agent (`agents/app/shopper.py`) turns the words into a `PurchaseIntent`: what to search for, and the

@@ -158,7 +158,7 @@ export default function TodayPage() {
           <Link href="/parent/money/add"><Icon name="plus" />Add spending</Link>
           <Link href="/parent/money#uploads"><Icon name="upload" />Upload receipt</Link>
           <Link href="/parent/money/compare"><Icon name="tag" />Compare prices</Link>
-          <Link href="/parent/ask"><Icon name="ask" />Ask</Link>
+          <Link href="/parent/ask"><Icon name="ask" />Chat</Link>
         </nav>
       </section>
 

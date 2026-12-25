@@ -69,7 +69,7 @@ const FEATURES: { title: string; items: { icon: IconName; title: string; text: s
     items: [
       { icon: "warn", title: "Budgets and alerts", text: "Over budget, heading over or above usual, while there is still time to act." },
       { icon: "upload", title: "Receipts and statements", text: "Upload a photo, a PDF or a bank’s CSV. Each line is matched, so nothing counts twice." },
-      { icon: "ask", title: "Ask the accountant", text: "“Where did Layla’s money go this month?” Plain answers, with exact totals." },
+      { icon: "ask", title: "Chat with the accountant", text: "“Groceries 400 on the Visa” is recorded. “Where did Layla’s money go?” gets plain answers, with exact totals." },
       { icon: "receipt", title: "Odd payments found", text: "Double charges, and monthly payments nobody put on the list." },
     ],
   },

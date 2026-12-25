@@ -17,6 +17,8 @@ How the app talks. Check new strings against this before they ship, in the web a
 | Blocked by a family rule | Denied, Not allowed | Stamp when a rule stops a request |
 | Ask for something / request | Submit, ticket | Child form and "My requests" |
 | Send to a parent | Submit | Child form button |
+| Chat (the tab where you talk to the accountant or the camel) | Ask, Assistant, Bot | Tab name for parents and kids. It records things, not only answers, so it is not "Ask" |
+| Recorded, Undo | Logged, Saved to ledger, Revert | A payment a parent says in Chat is recorded straight away; Undo takes it back |
 | AED in amounts, "dirhams" in examples | Dhs, AED in chat examples | Amounts always come from the core's `text`; kids type the way they talk |
 | your parents / a parent | guardian, admin | Child-facing text |
 | the kids | children, dependants | Parent-facing text ("Ask about the kids' money") |

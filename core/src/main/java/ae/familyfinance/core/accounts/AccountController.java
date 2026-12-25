@@ -12,6 +12,7 @@ import jakarta.validation.constraints.Size;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.security.oauth2.jwt.Jwt;
+import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -78,5 +79,11 @@ public class AccountController {
     public PaymentView pay(@AuthenticationPrincipal Jwt jwt, @Valid @RequestBody PaymentBody b) {
         return service.logPayment(CurrentMember.from(jwt), new NewPayment(b.amount(), b.description(), b.merchant(),
                 b.category(), b.paidFromAccountId(), b.occurredOn(), b.transferToAccountId()));
+    }
+
+    @DeleteMapping("/payments/{id}")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    public void undo(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID id) {
+        service.deletePayment(CurrentMember.from(jwt), id);
     }
 }

@@ -110,12 +110,12 @@ const PARENT_TABS: Tab[] = [
   { href: "/parent/money", label: "Money", icon: "money" },
   { href: "/parent/plan", label: "Plan", icon: "plan" },
   { href: "/parent/family", label: "Family", icon: "family" },
-  { href: "/parent/ask", label: "Ask", icon: "ask" },
+  { href: "/parent/ask", label: "Chat", icon: "ask" },
 ];
 
 const CHILD_TABS: Tab[] = [
   { href: "/child", label: "Home", icon: "today" },
-  { href: "/child/ask", label: "Ask", icon: "ask" },
+  { href: "/child/ask", label: "Chat", icon: "ask" },
   { href: "/child/learn", label: "Learn", icon: "learn" },
   { href: "/child/stars", label: "Stars", icon: "star" },
 ];

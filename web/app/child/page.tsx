@@ -174,7 +174,7 @@ export default function ChildHome() {
       {nudge && (
         <BuddySays>
           <p>{nudge}</p>
-          <Link href="/child/ask?do=bought" className="link">Tell me in Ask</Link>
+          <Link href="/child/ask?do=bought" className="link">Tell me in Chat</Link>
         </BuddySays>
       )}
 
@@ -298,7 +298,7 @@ function CamelWelcome({ memberId, young }: { memberId: string; young: boolean })
         <p className="card-title" style={{ margin: 0 }}>Hello, I&apos;m your camel</p>
         <ul className="plain-list">
           <li><b>Home</b> is your goal and your wallet.</li>
-          <li><b>Ask</b> is where you tell me what you bought, or what you want.</li>
+          <li><b>Chat</b> is where you tell me what you bought, or what you want.</li>
           <li><b>Learn</b> has short money lessons. Answer right and win stars.</li>
           <li><b>Stars</b> come for keeping track and saving.</li>
         </ul>

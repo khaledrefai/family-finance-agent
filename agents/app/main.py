@@ -27,6 +27,7 @@ class StepOut(BaseModel):
     result: str
     ok: bool = True
     changes: bool = False
+    refs: list[str] = []   # payments this step recorded; the app shows Undo for them
 
 
 class ChatOut(BaseModel):
@@ -93,9 +94,13 @@ def chat(body: ChatIn, core: CoreClient = Depends(core_for_caller)) -> ChatOut:
     result = orchestrator.invoke({"message": message, "role": me.role.value},
                                  config={"configurable": {"core": core, "me": me}})
     agent = result["agent"].value
-    return ChatOut(agent=agent, reply=result["reply"], steps=[StepOut(
-        agent="Router", tool="keyword router", said=message[:300],
-        result=f"Sent to the {agent.capitalize()} by keywords (the AI planner is off or unavailable).")])
+    refs = result.get("refs") or []
+    steps = [StepOut(agent="Router", tool="keyword router", said=message[:300],
+                     result=f"Sent to the {agent.capitalize()} by keywords (the AI planner is off or unavailable).")]
+    if refs:
+        steps.append(StepOut(agent="Bookkeeper", tool="record_payment", said=message[:300], result=result["reply"],
+                             changes=True, refs=refs))
+    return ChatOut(agent=agent, reply=result["reply"], steps=steps)
 
 
 def _audit_blocked(core: CoreClient, message: str, checked: "guard.GuardResult") -> None:
