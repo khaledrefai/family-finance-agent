@@ -6,8 +6,9 @@ import { feedbackApi } from "@/lib/feedback";
 
 // The highlighted feedback card near the top of a parent's Today. Before a parent has answered the 7 short questions it
 // asks for them; after, it stays as a small "Give feedback" line. "Not now" hides it for a week in this browser.
-// Shown to every family, the demo family too (its answers are saved but never counted).
-export function FeedbackBanner({ memberId }: { memberId: string }) {
+// Shown to every family. In the demo family (many testers share one login) it opens the public page /feedback,
+// where answers are counted as "tried the demo".
+export function FeedbackBanner({ memberId, demo = false }: { memberId: string; demo?: boolean }) {
   const key = `ffa.feedback-later.${memberId}`;
   const [state, setState] = useState<"hidden" | "ask" | "answered">("hidden");
   useEffect(() => {
@@ -18,8 +19,9 @@ export function FeedbackBanner({ memberId }: { memberId: string }) {
       /* fine: show it anyway */
     }
     if (Date.now() < later) return;
+    if (demo) { setState("ask"); return; }   // demo testers share one login: they answer on the public page
     feedbackApi.interview().then((a) => setState(a ? "answered" : "ask")).catch(() => setState("ask"));
-  }, [key]);
+  }, [key, demo]);
   if (state === "hidden") return null;
   const notNow = () => {
     setState("hidden");
@@ -48,7 +50,7 @@ export function FeedbackBanner({ memberId }: { memberId: string }) {
         </div>
       </div>
       <div className="actions" style={{ marginTop: 0 }}>
-        <Link href="/parent/feedback" className="btn">Give feedback</Link>
+        <Link href={demo ? "/feedback" : "/parent/feedback"} className="btn">Give feedback</Link>
         <button type="button" className="text" onClick={notNow}>Not now</button>
       </div>
     </section>

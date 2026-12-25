@@ -38,6 +38,7 @@ class FeedbackIntegrationTest extends PostgresIntegrationTest {
     void clean() {
         jdbc.update("DELETE FROM app_feedback");
         jdbc.update("DELETE FROM parent_interview");
+        jdbc.update("DELETE FROM demo_tester_answer");
         tag = UUID.randomUUID().toString().substring(0, 8);
     }
 
@@ -128,6 +129,47 @@ class FeedbackIntegrationTest extends PostgresIntegrationTest {
         String fb = mvc.perform(get("/api/feedback/export.csv?what=feedback").header("Authorization", sara))
                 .andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
         assertThat(fb).contains("Love the kids asking first").doesNotContain("the camel!");
+    }
+
+    @Test
+    void demoTestersAnswerWithoutAnAccountAndAreCountedApart() throws Exception {
+        String sara = login("sara", DemoFamily.PASSWORD);
+        String body = """
+                {"answers":%s,"name":"Mona","contact":"+971 50 000 0000","website":""}""".formatted(interview("YES", 19, 10));
+        // No login needed; an old token in the browser does not get in the way
+        mvc.perform(post("/api/public/feedback").contentType(MediaType.APPLICATION_JSON).content(body)
+                .header("X-Forwarded-For", "203.0.113.7")).andExpect(status().isNoContent());
+        mvc.perform(post("/api/public/feedback").contentType(MediaType.APPLICATION_JSON).content(body)
+                .header("Authorization", "Bearer expired.token.here")
+                .header("X-Forwarded-For", "203.0.113.8")).andExpect(status().isNoContent());
+        // A bot that fills the hidden field is thanked, and nothing is kept
+        mvc.perform(post("/api/public/feedback").contentType(MediaType.APPLICATION_JSON)
+                .content(body.replace("\"website\":\"\"", "\"website\":\"http://spam\""))
+                .header("X-Forwarded-For", "203.0.113.9")).andExpect(status().isNoContent());
+        // Bad answers and a sixth set from one address in a day are refused
+        mvc.perform(post("/api/public/feedback").contentType(MediaType.APPLICATION_JSON)
+                .content(body.replace("\"maxMonthlyAed\":19", "\"maxMonthlyAed\":15"))).andExpect(status().isBadRequest());
+        for (int i = 0; i < 4; i++) {
+            mvc.perform(post("/api/public/feedback").contentType(MediaType.APPLICATION_JSON).content(body)
+                    .header("X-Forwarded-For", "198.51.100.1")).andExpect(status().isNoContent());
+        }
+        mvc.perform(post("/api/public/feedback").contentType(MediaType.APPLICATION_JSON).content(body)
+                .header("X-Forwarded-For", "198.51.100.1")).andExpect(status().isNoContent());
+        mvc.perform(post("/api/public/feedback").contentType(MediaType.APPLICATION_JSON).content(body)
+                .header("X-Forwarded-For", "198.51.100.1")).andExpect(status().isTooManyRequests());
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM demo_tester_answer", Long.class)).isEqualTo(7);
+
+        // Counted apart: real families' numbers stay at zero, the demo testers' summary has them
+        JsonNode r = json.readTree(mvc.perform(get("/api/feedback/results").header("Authorization", sara))
+                .andExpect(status().isOk()).andReturn().getResponse().getContentAsString());
+        assertThat(r.get("interviews").asInt()).isZero();
+        assertThat(r.get("demoTesters").get("interviews").asInt()).isEqualTo(7);
+        assertThat(r.get("demoTesters").get("payPlannedPriceOrMorePercent").asInt()).isEqualTo(100);
+        assertThat(r.get("demoTesters").get("nps").asInt()).isEqualTo(100);
+        String csv = mvc.perform(get("/api/feedback/export.csv?what=demo").header("Authorization", sara))
+                .andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
+        assertThat(csv.lines().count()).isEqualTo(8);
+        assertThat(csv).contains("Mona").contains("+971 50 000 0000");
     }
 
     @Test

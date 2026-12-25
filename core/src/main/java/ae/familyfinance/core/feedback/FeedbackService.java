@@ -106,7 +106,77 @@ public class FeedbackService {
                           Integer medianMaxMonthlyAed, Integer nps, Double averageRecommend, List<Count> trackToday,
                           List<Count> mostUseful, List<String> hardestParts, List<String> worthPayingFor,
                           long followUpOk, long parentRatings, Double parentAverage, long kidRatings,
-                          Double kidAverage, List<Count> kidLiked, List<Comment> comments) {
+                          Double kidAverage, List<Count> kidLiked, List<Comment> comments, Summary demoTesters) {
+    }
+
+    /** The seven questions added up for one group of people (here: those who only tried the demo, from /feedback). */
+    public record Summary(long interviews, List<Count> wouldPay, List<Count> maxMonthlyAed, long payPlannedPriceOrMore,
+                          int payPlannedPriceOrMorePercent, Integer medianMaxMonthlyAed, Integer nps,
+                          Double averageRecommend, List<Count> trackToday, List<Count> mostUseful,
+                          List<String> hardestParts, List<String> worthPayingFor, long followUpOk) {
+    }
+
+    private List<Row> demoTesterRows() {
+        return db.sql("""
+                SELECT track_today, hardest_part, most_useful, would_pay, max_monthly_aed, worth_paying_for, recommend,
+                       follow_up_ok
+                FROM demo_tester_answer ORDER BY created_at DESC
+                """).query((rs, n) -> new Row(rs.getString(1), rs.getString(2), rs.getString(3), rs.getString(4),
+                rs.getInt(5), rs.getString(6), rs.getInt(7), rs.getBoolean(8))).list();
+    }
+
+    private static Summary summarize(List<Row> rows) {
+        int total = rows.size();
+        List<Integer> prices = rows.stream().map(Row::price).sorted().toList();
+        long atPlanned = rows.stream().filter(r -> !"NO".equals(r.wouldPay()) && r.price() >= PLANNED_PRICE).count();
+        long promoters = rows.stream().filter(r -> r.recommend() >= 9).count();
+        long detractors = rows.stream().filter(r -> r.recommend() <= 6).count();
+        return new Summary(total,
+                counts(List.of("YES", "MAYBE", "NO"), rows.stream().map(Row::wouldPay).toList()),
+                counts(PRICES.stream().map(String::valueOf).toList(), rows.stream().map(r -> String.valueOf(r.price())).toList()),
+                atPlanned, percent(atPlanned, total),
+                prices.isEmpty() ? null : prices.get((prices.size() - 1) / 2),
+                total == 0 ? null : (int) Math.round(100.0 * (promoters - detractors) / total),
+                total == 0 ? null : round1(rows.stream().mapToInt(Row::recommend).average().orElse(0)),
+                counts(TRACK, rows.stream().map(Row::trackToday).toList()),
+                counts(USEFUL, rows.stream().map(Row::mostUseful).toList()),
+                rows.stream().map(Row::hardestPart).filter(x -> x != null).toList(),
+                rows.stream().map(Row::worth).filter(x -> x != null).toList(),
+                rows.stream().filter(Row::followUp).count());
+    }
+
+    /** Saves one demo tester's answers. Refuses a sixth set from the same address in a day, and over 300 a day in all. */
+    public void saveDemoTester(FeedbackController.Interview a, String name, String contact, String ipHash) {
+        long fromHere = db.sql("SELECT count(*) FROM demo_tester_answer WHERE ip_hash = ? AND created_at > now() - interval '1 day'")
+                .param(ipHash).query(Long.class).single();
+        long today = db.sql("SELECT count(*) FROM demo_tester_answer WHERE created_at > now() - interval '1 day'")
+                .query(Long.class).single();
+        if (fromHere >= 5 || today >= 300) {
+            throw new ApiException(HttpStatus.TOO_MANY_REQUESTS, "Thanks, we have lots of answers from here today. Try again tomorrow.");
+        }
+        db.sql("""
+                INSERT INTO demo_tester_answer (track_today, hardest_part, most_useful, would_pay, max_monthly_aed,
+                                                worth_paying_for, recommend, follow_up_ok, name, contact, ip_hash)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                """).params(a.trackToday(), blankToNull(a.hardestPart()), a.mostUseful(), a.wouldPay(), a.maxMonthlyAed(),
+                blankToNull(a.worthPayingFor()), a.recommend(), a.followUpOk(),
+                a.followUpOk() ? blankToNull(name) : null, a.followUpOk() ? blankToNull(contact) : null, ipHash).update();
+    }
+
+    public String demoTestersCsv() {
+        StringBuilder out = new StringBuilder("answered_at,name_if_ok,contact_if_ok,track_today,hardest_part,most_useful,"
+                + "would_pay,max_monthly_aed,worth_paying_for,recommend_0_10,follow_up_ok\n");
+        db.sql("""
+                SELECT created_at, name, contact, track_today, hardest_part, most_useful, would_pay, max_monthly_aed,
+                       worth_paying_for, recommend, follow_up_ok
+                FROM demo_tester_answer ORDER BY created_at
+                """).query((rs, n) -> {
+            for (int c = 1; c <= 11; c++) {
+                out.append(c > 1 ? "," : "").append(cell(rs.getString(c)));
+            }
+            return out.append('\n');
+        }).list();
+        return out.toString();
     }
 
     private record Row(String trackToday, String hardestPart, String mostUseful, String wouldPay, int price,
@@ -168,7 +238,7 @@ public class FeedbackService {
                 kids.size(), average(kids.stream().mapToInt(Rating::rating).toArray()),
                 counts(kids.stream().map(Rating::liked).filter(s -> s != null).distinct().sorted().toList(),
                         kids.stream().map(Rating::liked).filter(s -> s != null).toList()),
-                comments);
+                comments, summarize(demoTesterRows()));
     }
 
     private static List<Count> counts(List<String> keys, List<String> values) {

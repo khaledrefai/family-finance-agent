@@ -914,3 +914,6 @@ a.feedback-banner:hover { border-color: #b07a00; }
 .week-coins span.saved { background: var(--kid-mint); }
 .kid-choice.small button { padding: 10px 12px; font-size: 1rem; }
 .lesson-today { display: flex; align-items: center; gap: 12px; text-decoration: none; color: inherit; }
+
+/* A field people never see (spam check on the public feedback page) */
+.hp { position: absolute; left: -10000px; width: 1px; height: 1px; overflow: hidden; }

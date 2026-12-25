@@ -162,7 +162,7 @@ export default function TodayPage() {
         </nav>
       </section>
 
-      <FeedbackBanner memberId={me.memberId} />
+      <FeedbackBanner memberId={me.memberId} demo={me.demo} />
 
       {!me.demo && (
         <StartHere
