@@ -8,6 +8,7 @@ import { CommitmentView, IncomeView, setupApi, SetupStatus, typed } from "@/lib/
 import { MemberForm } from "../member-form";
 import { BillAddForm, BudgetsForm, HOW_OFTEN, IncomeAddForm, today } from "../plan-forms";
 import { BucketFlow, Loading, TRUST } from "../ui";
+import { Interview } from "./interview";
 
 // First-run setup for a new family, one step at a time:
 //   1 Family   the other parent, and the kids with their age and own login (a parent's consent for each child)
@@ -16,6 +17,10 @@ import { BucketFlow, Loading, TRUST } from "../ui";
 //   4 Budgets  the app's starting budgets and pocket money; the parent changes them and confirms
 //   5 Plan     a first goal (an emergency buffer the app sizes), its pace, then the Planner's money buckets to confirm
 // Every amount shown comes from the core. The Planner only drafts the buckets and writes the words; a parent confirms.
+//
+// A family with nothing in it yet starts with the interview instead of steps 1 to 4: a few questions, then one draft
+// of the logins, income, bills and budgets (the Planner arranges the budgets) to check and confirm. Step 5 follows.
+// "Fill it in step by step" goes back to the steps above.
 
 const TITLES = ["Who is in the family", "Money coming in", "Big regular bills", "First budgets", "Your first plan"];
 const AGE_BAND: Record<string, string> = { CHILD_6_9: "6 to 9", PRETEEN_10_12: "10 to 12", TEEN_13_17: "13 to 17" };
@@ -25,6 +30,9 @@ export default function SetupPage() {
   const [me, setMe] = useState<Me | null>(null);
   const [status, setStatus] = useState<SetupStatus | null>(null);
   const [step, setStep] = useState(0);
+  const [interview, setInterview] = useState(false);
+  const [viaInterview, setViaInterview] = useState(false);
+  const [checking, setChecking] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   const refresh = useCallback(async () => {
@@ -47,6 +55,8 @@ export default function SetupPage() {
         if (s.done) return router.replace("/parent");
         // Pick up where the family left off
         setStep({ FAMILY: 0, INCOME: 1, BUDGETS: 3, PLAN: 4, FINISH: 4, DONE: 4 }[s.next]);
+        // Nothing in the family yet: start with the interview
+        setInterview(s.next === "FAMILY" && s.parents + s.kids === 1 && s.incomes + s.commitments + s.budgets === 0);
       } catch (err) {
         if (err instanceof ApiError && err.status === 401) router.replace("/login");
         else setError((err as Error).message);
@@ -64,12 +74,34 @@ export default function SetupPage() {
   };
   const back = () => setStep((s) => Math.max(0, s - 1));
 
+  if (interview) {
+    return (
+      <div className="stack">
+        <div>
+          <p className="muted" style={{ margin: 0, fontSize: 13 }}>{status.familyName} · step 1 of 2</p>
+          <div className="setup-steps" aria-hidden="true"><span className="on" /><span /></div>
+          <h1>{checking ? "Check your family's setup" : "Tell us about your family"}</h1>
+        </div>
+        <Interview me={me} onPhase={setChecking}
+          onSteps={() => setInterview(false)}
+          onDone={async () => {
+            await refresh();
+            setInterview(false);
+            setViaInterview(true);
+            setStep(4);
+            window.scrollTo(0, 0);
+          }} />
+      </div>
+    );
+  }
+
   return (
     <div className="stack">
       <div>
-        <p className="muted" style={{ margin: 0, fontSize: 13 }}>{status.familyName} · step {step + 1} of 5</p>
+        <p className="muted" style={{ margin: 0, fontSize: 13 }}>{status.familyName} · {viaInterview ? "step 2 of 2" : `step ${step + 1} of 5`}</p>
         <div className="setup-steps" aria-hidden="true">
-          {TITLES.map((t, k) => <span key={t} className={k <= step ? "on" : ""} />)}
+          {viaInterview ? <><span className="on" /><span className="on" /></>
+            : TITLES.map((t, k) => <span key={t} className={k <= step ? "on" : ""} />)}
         </div>
         <h1>{TITLES[step]}</h1>
       </div>

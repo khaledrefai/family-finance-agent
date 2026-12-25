@@ -11,7 +11,7 @@ from .graph import orchestrator
 from .spend_story import nudge
 from .core_client import CoreError, WaysToSave
 from .ways_to_save import write as write_ways_to_save
-from . import agent_loop, guard, meals, money_check, outings, planner, shopper, summary
+from . import agent_loop, guard, interview, meals, money_check, outings, planner, shopper, summary
 
 app = FastAPI(title="Family Finance Coach - agent service", version="0.1.0")
 
@@ -210,6 +210,24 @@ def setup_plan(core: CoreClient = Depends(core_for_caller)) -> SetupPlanOut:
     if me.role.value != "PARENT":
         raise HTTPException(status_code=403, detail="Only a parent can set up the family's plan")
     return SetupPlanOut(reply=planner.handle(core, me, FIRST_PLAN, first_plan=True))
+
+
+class InterviewIn(BaseModel):
+    answers: dict
+
+
+@app.post("/setup/interview")
+def setup_interview(body: InterviewIn, core: CoreClient = Depends(core_for_caller)) -> dict:
+    """The setup interview's answers in; the core's draft of the logins, income, bills and budgets out, with the
+    budgets arranged by the Planner (or the interview's rules when Claude can't help). Nothing is saved: a parent
+    confirms in the app."""
+    me = core.me()
+    if me.role.value != "PARENT":
+        raise HTTPException(status_code=403, detail="Only a parent can set up the family")
+    try:
+        return interview.arrange(core, body.answers)
+    except CoreError as e:
+        raise HTTPException(status_code=e.status, detail=e.detail)
 
 
 class CheckIn(BaseModel):

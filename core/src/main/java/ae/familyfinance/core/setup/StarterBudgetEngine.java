@@ -49,6 +49,20 @@ public final class StarterBudgetEngine {
     public record Kid(UUID memberId, String name, AgeBand ageBand) {
     }
 
+    /**
+     * How roomy a budget starts, picked for the family by the Planner (or the interview's rules when it can't be
+     * reached): LOW is 70% of the usual start, HIGH 130%. Only the engine turns a level into an amount.
+     */
+    public enum Level {
+        LOW(70), USUAL(100), HIGH(130);
+
+        final int percent;
+
+        Level(int percent) {
+            this.percent = percent;
+        }
+    }
+
     public record Line(String category, String label, String bucket, MoneyView amount, String reason) {
     }
 
@@ -82,16 +96,30 @@ public final class StarterBudgetEngine {
     }
 
     public static Starter starter(Money income, Money commitments, int adults, List<Kid> kids) {
+        return starter(income, commitments, adults, kids, 0, Map.of(), Map.of());
+    }
+
+    /**
+     * As above, for a family from the setup interview: {@code youngerKids} count in the budgets but have no login or
+     * pocket money (under 6), each budget starts at its {@code levels} (USUAL when left out), and {@code reasons}
+     * replace the engine's own reason for a line (the Planner's words, which carry no amounts).
+     */
+    public static Starter starter(Money income, Money commitments, int adults, List<Kid> kids, int youngerKids,
+                                  Map<String, Level> levels, Map<String, String> reasons) {
         String cur = income.currency();
         Money zero = Money.zero(cur);
         Money room = income.minus(commitments).max(zero);
         Money cap = room.scaled(MAX_EVERYDAY_BP, 10_000);
-        int children = kids.size();
+        int children = kids.size() + Math.max(0, youngerKids);
 
         List<Money> amounts = new ArrayList<>();
         Money total = zero;
         for (Start s : STARTS) {
             Money m = new Money(s.adultMinor(), cur).times(adults).plus(new Money(s.childMinor(), cur).times(children));
+            Level level = levels.getOrDefault(s.category(), Level.USUAL);
+            if (level != Level.USUAL) {
+                m = m.scaled(level.percent, 100).roundedDownTo(BUDGET_ROUND_MINOR);
+            }
             amounts.add(m);
             total = total.plus(m);
         }
@@ -124,8 +152,15 @@ public final class StarterBudgetEngine {
             Start s = STARTS.get(k);
             String per = text(new Money(s.adultMinor(), cur)) + " a month per adult"
                     + (s.childMinor() > 0 && children > 0 ? " and " + text(new Money(s.childMinor(), cur)) + " per child" : "");
+            String own = reasons.get(s.category());
+            Level level = levels.getOrDefault(s.category(), Level.USUAL);
+            String why = own != null && !own.isBlank() ? own.trim()
+                    : level == Level.LOW ? "Started below the usual " + per
+                    : level == Level.HIGH ? "Started above the usual " + per
+                    : "A starting point: " + per;
             lines.add(new Line(s.category(), s.label(), s.bucket(), MoneyView.of(amounts.get(k)),
-                    cut ? "Cut to fit your month (the start is " + per + ")" : "A starting point: " + per));
+                    !cut ? why : own == null && level == Level.USUAL ? "Cut to fit your month (the start is " + per + ")"
+                            : why + ". Cut to fit your month"));
         }
         List<Pocket> pocket = new ArrayList<>();
         for (int k = 0; k < kids.size(); k++) {

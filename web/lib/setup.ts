@@ -133,3 +133,64 @@ export const changeApi = {
 
 // Amounts as typed into a box ("2,500") go to the core as text; the core reads them. Major units for an input's value.
 export const typed = (m: MoneyView) => String(m.minor / 100);
+
+// ---------------------------------------------------------------- the setup interview
+// The parent answers a few questions; the core drafts the logins, income, bills and budgets from them, and the
+// Planner picks how roomy each budget starts (the core works out every amount). Nothing is saved until a parent
+// confirms. Mirrors core/ InterviewEngine and InterviewService.
+
+export type Level = "LOW" | "USUAL" | "HIGH";
+
+export interface Answers {
+  parents: { name: string; email?: string }[];
+  children: { name: string; age: number | null; inSchool: boolean; schoolFeeYearly?: string; terms?: number }[];
+  home: { kind: "RENT" | "MORTGAGE" | "OWNED" | "FAMILY"; rentYearly?: string; cheques?: number; nextCheque?: string; mortgageMonthly?: string };
+  pay: { parent: number; monthly: string; variable: boolean; carefulMonth?: string; payDay: number }[];
+  car: boolean;
+  carLoanMonthly?: string;
+  helperMonthly?: string;
+  utilitiesMonthly?: string;
+  phoneMonthly?: string;
+  extras?: { name: string; kind: string; amount: string; frequency: string }[];
+  notes?: string;
+}
+
+export interface InterviewDraft {
+  draft: {
+    people: { key: string; name: string; role: Role; age: number | null; ageBand: string | null; login: boolean; note: string }[];
+    incomes: { parentKey: string; parentName: string; name: string; kind: string; amount: MoneyView; planned: MoneyView; nextOn: string; note: string }[];
+    bills: { name: string; kind: string; kindLabel: string; amount: MoneyView; frequency: string; nextDueOn: string;
+      dates: { dueOn: string; amount: MoneyView; label: string }[]; estimate: boolean; monthly: MoneyView; why: string }[];
+    income: MoneyView;
+    billsMonthly: MoneyView;
+    budgets: Starter;
+    pocket: { key: string; name: string; weekly: MoneyView; monthly: MoneyView; reason: string }[];
+    levels: Record<string, Level>;
+    reasons: Record<string, string>;
+    notes: string[];
+  };
+  usernames: Record<string, string>;
+  byPlanner: boolean;
+  // From the agent service only: the answers as the draft used them (with bills read from "anything else")
+  answers?: Answers;
+  words?: string;
+  readFromNote?: { name: string; amount: string }[];
+}
+
+export interface Login { key: string; username: string; password: string; email?: string; consent: boolean }
+
+export const interviewApi = {
+  // The Planner arranges the budgets; if the agent service can't be reached, the core's rules do
+  draft: async (answers: Answers): Promise<InterviewDraft> => {
+    try {
+      return await post<InterviewDraft>("/agent/setup/interview", { answers });
+    } catch {
+      const d = await post<InterviewDraft>("/api/setup/interview/draft", { answers });
+      return { ...d, answers, words: "The app arranged these budgets from your answers. Change any of them before you confirm." };
+    }
+  },
+  confirm: (b: {
+    answers: Answers; levels: Record<string, Level>; reasons: Record<string, string>;
+    lines: { category: string; amount: string }[]; pocket: { key: string; weekly: string }[]; logins: Login[];
+  }) => post<SetupStatus>("/api/setup/interview/confirm", b),
+};
