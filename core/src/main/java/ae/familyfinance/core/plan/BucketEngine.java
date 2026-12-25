@@ -52,8 +52,18 @@ public final class BucketEngine {
     }
 
     /** The facts a split is checked against, from the cash-flow engine. */
+    /**
+     * {@code commitmentsDue}: what the Commitments bucket has to hold. {@code shortPayments}: payments that come
+     * before their reserve is full and are not in it (they are paid from money the family already has), told plainly.
+     */
     public record Needs(Money income, Money commitmentsDue, List<Line> commitmentLines, Money everyday,
-                        List<Line> everydayLines, Money goalSaving, List<GoalFact> goals, Money[] goalMonthly) {
+                        List<Line> everydayLines, Money goalSaving, List<GoalFact> goals, Money[] goalMonthly,
+                        List<CashflowEngine.ShortPayment> shortPayments) {
+
+        public Needs(Money income, Money commitmentsDue, List<Line> commitmentLines, Money everyday,
+                     List<Line> everydayLines, Money goalSaving, List<GoalFact> goals, Money[] goalMonthly) {
+            this(income, commitmentsDue, commitmentLines, everyday, everydayLines, goalSaving, goals, goalMonthly, List.of());
+        }
     }
 
     private BucketEngine() {
@@ -149,7 +159,7 @@ public final class BucketEngine {
             invest += extra;
         }
         return List.of(
-                new Share(BucketKind.COMMITMENTS, c, "Covers " + MoneyView.of(needs.commitmentsDue()).text() + " of bills due this month"),
+                new Share(BucketKind.COMMITMENTS, c, "Covers " + MoneyView.of(needs.commitmentsDue()).text() + " of this month's bills"),
                 new Share(BucketKind.EVERYDAY, e, "Covers the budgets, " + MoneyView.of(needs.everyday()).text() + " a month"),
                 new Share(BucketKind.GOALS, g, goalReason),
                 new Share(BucketKind.INVEST_ASIDE, invest, invest > 0 ? (extra > 0 && !goals
@@ -235,8 +245,14 @@ public final class BucketEngine {
                 .plus(amounts.getOrDefault(BucketKind.EVERYDAY, Money.zero(cur)));
         boolean covered = survivalHeld.compareTo(survival) >= 0;
         if (!covered) {
-            warnings.add(0, "This split doesn't cover the basics. Bills due this month and the budgets need "
+            warnings.add(0, "This split doesn't cover the basics. This month's bills and the budgets need "
                     + MoneyView.of(survival).text() + ", and it gives them " + MoneyView.of(survivalHeld).text() + ".");
+        }
+        for (CashflowEngine.ShortPayment p : needs.shortPayments()) {
+            warnings.add(p.name() + " (" + MoneyView.of(p.amount()).text() + ") is due on "
+                    + p.on().format(java.time.format.DateTimeFormatter.ofPattern("d MMM", java.util.Locale.ENGLISH))
+                    + ", before monthly saving can cover it. " + MoneyView.of(p.shortBy()).text()
+                    + " of it has to come from money you already have, such as savings. It is not taken from this split.");
         }
         return new Buckets(planId, status, proposedBy, month, MoneyView.of(income), buckets, MoneyView.of(survival),
                 covered, tiers(needs), warnings);
@@ -248,7 +264,7 @@ public final class BucketEngine {
         String need = MoneyView.of(needed).text();
         String gap = MoneyView.of(shortBy).text();
         return switch (kind) {
-            case COMMITMENTS -> "Bills due this month come to " + need + ", but this split puts " + has
+            case COMMITMENTS -> "This month's bills come to " + need + ", but this split puts " + has
                     + " towards them, " + gap + " too little.";
             case EVERYDAY -> "Your budgets and pocket money come to " + need + " a month, but this split gives everyday "
                     + "spending " + has + ", " + gap + " too little.";

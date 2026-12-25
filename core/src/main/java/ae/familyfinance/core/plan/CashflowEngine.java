@@ -209,6 +209,49 @@ public final class CashflowEngine {
         return regular[0].plus(reserves[0]);
     }
 
+    /** A payment the reserve won't be full for: how much is still missing on its date. */
+    public record ShortPayment(String name, LocalDate on, Money amount, Money shortBy) {
+    }
+
+    /**
+     * What bills take in a usual month: each regular bill as a month's amount (even if this calendar month's date
+     * has passed) plus the monthly reserves for rent, school fees and yearly bills. No reserve gaps: a payment that
+     * comes before its reserve is full is listed by {@link #shortPayments()}, to be paid from money already held.
+     * For new families, whose first plan often starts in the last days of a month, before the first rent cheque.
+     */
+    public Money usualCommitments() {
+        Money s = reserves[0];
+        for (CommitmentFact c : active()) {
+            if (c.frequency().isRegular()) {
+                s = s.plus(regularMonthly(c));
+            }
+        }
+        return s;
+    }
+
+    /** The lines of {@link #usualCommitments()}, biggest first. */
+    public List<Line> usualCommitmentLines() {
+        List<Line> lines = new ArrayList<>();
+        for (CommitmentFact c : active()) {
+            if (c.frequency().isRegular()) {
+                lines.add(new Line(c.name(), view(regularMonthly(c)), c.estimate() ? "About, it changes" : c.kind().label()));
+            }
+        }
+        commitmentLines().stream().filter(l -> l.label().endsWith(" reserve")).forEach(lines::add);
+        lines.sort(Comparator.comparingLong((Line l) -> l.amount().minor()).reversed());
+        return lines;
+    }
+
+    /** Payments in the next three months that come before their reserve is full, in date order. */
+    public List<ShortPayment> shortPayments() {
+        LocalDate until = f.today().plusMonths(3);
+        return lumpy.stream().filter(o -> o.state() == State.SHORT && !o.on().isAfter(until))
+                .sorted(Comparator.comparing(Occurrence::on))
+                .map(o -> new ShortPayment(o.label() == null || o.label().isBlank() ? o.commitment().name()
+                        : o.commitment().name() + ", " + o.label(), o.on(), o.amount(), o.shortBy()))
+                .toList();
+    }
+
     public Money everyday() {
         return everyday;
     }
