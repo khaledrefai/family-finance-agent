@@ -289,12 +289,15 @@ public class SetupService {
 
     // ------------------------------------------------------------------ first goal
 
-    /** The size of the first goal the setup offers: an emergency buffer, from the confirmed budgets. */
+    /**
+     * The size of the first goal the setup offers: an emergency buffer, from a usual month's commitments (regular
+     * bills and the monthly reserves for rent and school fees, not this month's catch-up) and the confirmed budgets.
+     */
     @Transactional(readOnly = true)
     public Buffer buffer(CurrentMember me) {
         requireParent(me);
         Snapshot s = facts.load(me.familyId());
-        return StarterBudgetEngine.buffer(s.engine().commitmentsDue(), s.engine().everyday());
+        return StarterBudgetEngine.buffer(s.engine().commitmentsMonthly(), s.engine().everyday());
     }
 
     @Transactional
