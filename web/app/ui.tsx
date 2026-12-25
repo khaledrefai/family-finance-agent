@@ -174,7 +174,22 @@ export function Back({ href, label }: { href: string; label: string }) {
 }
 
 // While a screen waits for the session: grey blocks in its rough shape, and "Loading…" for screen readers.
+// The grey placeholder while a screen loads. If it is still here after a while (the server restarting during an
+// update, or the phone's connection dropping), it says so and offers a reload, so a screen never just spins.
 export function Loading() {
+  const [slow, setSlow] = useState(false);
+  useEffect(() => {
+    const t = setTimeout(() => setSlow(true), 12000);
+    return () => clearTimeout(t);
+  }, []);
+  if (slow) {
+    return (
+      <div className="stack" role="alert">
+        <p className="error">This is taking longer than it should. The app may be updating, or the connection dropped.</p>
+        <button type="button" onClick={() => window.location.reload()}>Try again</button>
+      </div>
+    );
+  }
   return (
     <div className="stack" aria-busy="true" data-loading>
       <span className="visually-hidden" role="status">Loading…</span>
