@@ -30,23 +30,26 @@ class BucketEngineTest {
                 new Share(BucketKind.GOALS, 5500, "Mine"), new Share(BucketKind.INVEST_ASIDE, 500, "x"),
                 new Share(BucketKind.FUN, 800, "x"), new Share(BucketKind.GIVING, 200, "x"));
         // Bills go from AED 3,450 to AED 4,830 (14%): 4 points more, Fun has 8
-        List<Share> fitted = BucketEngine.refit(old, needs(483_000, 690_000, 0));
+        List<Share> fitted = BucketEngine.refit(old, needs(483_000, 690_000, 0), false);
         assertThat(bp(fitted, BucketKind.COMMITMENTS)).isEqualTo(1400);
         assertThat(bp(fitted, BucketKind.FUN)).isEqualTo(400);
         assertThat(bp(fitted, BucketKind.GOALS)).isEqualTo(5500);
         assertThat(fitted.stream().mapToInt(Share::shareBp).sum()).isEqualTo(BucketEngine.WHOLE);
         assertThat(BucketEngine.problems(fitted, needs(483_000, 690_000, 0))).isEmpty();
         // A big loan: 10 points more, so Fun (8) and then 2 from invest
-        List<Share> big = BucketEngine.refit(old, needs(690_000, 690_000, 0));
+        List<Share> big = BucketEngine.refit(old, needs(690_000, 690_000, 0), false);
         assertThat(bp(big, BucketKind.FUN)).isZero();
         assertThat(bp(big, BucketKind.INVEST_ASIDE)).isEqualTo(300);
         assertThat(bp(big, BucketKind.GOALS)).isEqualTo(5500);
-        // The bill ended: the freed points go to Fun
-        List<Share> freed = BucketEngine.refit(old, needs(172_500, 690_000, 0));
+        // The bill ended (5 points freed): Fun fills to 10% (2 points), the other 3 go to set aside (no goal here)
+        List<Share> freed = BucketEngine.refit(old, needs(172_500, 690_000, 0), false);
         assertThat(bp(freed, BucketKind.COMMITMENTS)).isEqualTo(500);
-        assertThat(bp(freed, BucketKind.FUN)).isEqualTo(1300);
+        assertThat(bp(freed, BucketKind.FUN)).isEqualTo(1000);
+        assertThat(bp(freed, BucketKind.INVEST_ASIDE)).isEqualTo(800);
+        // On a split the parent typed, Fun gets all of it
+        assertThat(bp(BucketEngine.refit(old, needs(172_500, 690_000, 0), true), BucketKind.FUN)).isEqualTo(1300);
         // Nothing changed: nothing to save
-        assertThat(BucketEngine.refit(old, needs(345_000, 690_000, 0))).isNull();
+        assertThat(BucketEngine.refit(old, needs(345_000, 690_000, 0), false)).isNull();
     }
 
     @Test

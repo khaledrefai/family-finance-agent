@@ -87,12 +87,13 @@ class BillChangesRefitBucketsIntegrationTest extends PostgresIntegrationTest {
         assertThat(bucket(after, "GIVING", "amount")).isEqualTo(bucket(before, "GIVING", "amount"));
         assertThat(after.get("warnings").toString()).doesNotContain("Commitments");
 
-        // The loan is paid off: the AED 3,000 goes back to Fun
+        // The loan is paid off: Fun fills back to 10% of pay (AED 2,000), the other AED 1,000 is set aside (no goal yet)
         mvc.perform(delete("/api/plan/commitments/" + loan.get("id").asText()).header("Authorization", t))
                 .andExpect(status().is2xxSuccessful());
         JsonNode paidOff = buckets(t);
         assertThat(bucket(paidOff, "COMMITMENTS", "amount")).isEqualTo(70_000);
-        assertThat(bucket(paidOff, "FUN", "amount")).isEqualTo(300_000);
+        assertThat(bucket(paidOff, "FUN", "amount")).isEqualTo(200_000);
+        assertThat(bucket(paidOff, "INVEST_ASIDE", "amount")).isEqualTo(bucket(before, "INVEST_ASIDE", "amount"));
     }
 
     @Test

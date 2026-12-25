@@ -172,11 +172,13 @@ public final class BucketEngine {
     /**
      * The family's bills, income or budgets changed after a split was confirmed (a new loan, a pay rise, a bill that
      * ended). The split is fitted to the new numbers: Commitments holds exactly what the bills now need, Everyday is
-     * raised if the budgets no longer fit, and the other buckets keep their shares. Money freed goes to Fun; money
-     * needed comes from Fun first, then set aside for investing, then giving, then goals. Returns null when the split
-     * already fits, so nothing needs saving.
+     * raised if the budgets no longer fit, and the other buckets keep their shares. Money needed comes from Fun first,
+     * then set aside for investing, then giving, then goals. Money freed (a loan paid off) follows the suggestion's
+     * rule: Fun up to 10% of the income, the rest to the goals (or set aside when there is no goal). On a split the
+     * parent typed by hand, Fun gets the rest, as it did when they typed it. Returns null when the split already
+     * fits, so nothing needs saving.
      */
-    public static List<Share> refit(List<Share> shares, Needs needs) {
+    public static List<Share> refit(List<Share> shares, Needs needs, boolean byParent) {
         EnumMap<BucketKind, Integer> bp = new EnumMap<>(BucketKind.class);
         for (BucketKind kind : BucketKind.values()) {
             bp.put(kind, 0);
@@ -193,7 +195,11 @@ public final class BucketEngine {
         bp.put(BucketKind.EVERYDAY, e);
         int over = bp.values().stream().mapToInt(Integer::intValue).sum() - WHOLE;
         if (over < 0) {
-            bp.put(BucketKind.FUN, bp.get(BucketKind.FUN) - over);
+            int freed = -over;
+            int toFun = byParent ? freed : Math.min(freed, Math.max(0, SUGGESTED_FUN_MAX_BP - bp.get(BucketKind.FUN)));
+            bp.put(BucketKind.FUN, bp.get(BucketKind.FUN) + toFun);
+            BucketKind rest = needs.goals().isEmpty() ? BucketKind.INVEST_ASIDE : BucketKind.GOALS;
+            bp.put(rest, bp.get(rest) + freed - toFun);
         }
         for (BucketKind from : List.of(BucketKind.FUN, BucketKind.INVEST_ASIDE, BucketKind.GIVING, BucketKind.GOALS)) {
             int take = Math.min(Math.max(0, over), bp.get(from));

@@ -785,21 +785,27 @@ public class PlanService {
     @Transactional
     public void refitBuckets(CurrentMember me) {
         requireParent(me);
-        UUID active = db.sql("SELECT id FROM bucket_plan WHERE family_id = ? AND status = 'ACTIVE'").param(me.familyId())
-                .query(UUID.class).optional().orElse(null);
+        record Active(UUID id, String by) {
+        }
+        Active active = db.sql("SELECT id, proposed_by FROM bucket_plan WHERE family_id = ? AND status = 'ACTIVE'")
+                .param(me.familyId()).query((rs, n) -> new Active(rs.getObject(1, UUID.class), rs.getString(2)))
+                .optional().orElse(null);
         if (active == null) {
             return;
         }
-        List<Share> fitted = BucketEngine.refit(shares(active), needs(facts.load(me.familyId())));
+        boolean byParent = "PARENT".equals(active.by());
+        List<Share> fitted = BucketEngine.refit(shares(active.id()), needs(facts.load(me.familyId())), byParent);
         if (fitted == null) {
             return;
         }
-        db.sql("UPDATE bucket_plan SET status = 'ARCHIVED' WHERE id = ?").param(active).update();
+        db.sql("UPDATE bucket_plan SET status = 'ARCHIVED' WHERE id = ?").param(active.id()).update();
         UUID id = UUID.randomUUID();
+        // A parent's own split stays theirs, so the next change still treats it as typed by hand
         db.sql("""
                 INSERT INTO bucket_plan (id, family_id, status, proposed_by, created_by, confirmed_by, confirmed_at)
-                VALUES (?, ?, 'ACTIVE', 'ENGINE', ?, ?, ?)
-                """).params(id, me.familyId(), me.memberId(), me.memberId(), OffsetDateTime.now(clock)).update();
+                VALUES (?, ?, 'ACTIVE', ?, ?, ?, ?)
+                """).params(id, me.familyId(), byParent ? "PARENT" : "ENGINE", me.memberId(), me.memberId(),
+                        OffsetDateTime.now(clock)).update();
         for (Share sh : fitted) {
             db.sql("INSERT INTO bucket_plan_line (plan_id, kind, share_bp, reason) VALUES (?, ?, ?, ?)")
                     .params(id, sh.kind().name(), sh.shareBp(), trim(sh.reason(), 240)).update();
