@@ -444,8 +444,18 @@ function PlanStep({ status, onBack, onDone, refresh }: {
           )}
           {buckets && buckets.status === "DRAFT" && (
             <>
+              {buckets.warnings.length > 0 && (
+                <p className="muted" style={{ margin: 0, fontSize: 14 }}>
+                  If you changed the budgets or the goal after this plan was made, make it again so it fits your numbers now.
+                </p>
+              )}
               <p className="trust">{TRUST} This is a draft until you confirm it.</p>
-              <button type="button" onClick={confirm} disabled={!!busy}>{busy === "confirm" ? "Confirming…" : "Confirm and finish"}</button>
+              <div className="actions">
+                <button type="button" className="quiet" onClick={draft} disabled={!!busy}>
+                  {busy === "plan" ? "Working it out…" : "Make the plan again"}
+                </button>
+                <button type="button" onClick={confirm} disabled={!!busy}>{busy === "confirm" ? "Confirming…" : "Confirm and finish"}</button>
+              </div>
             </>
           )}
           {buckets && buckets.status === "ACTIVE" && (

@@ -23,6 +23,11 @@ public final class BucketEngine {
     public static final int WHOLE = 10_000;
     static final int SUGGESTED_GIVING_BP = 150;
     static final int SUGGESTED_INVEST_BP = 300;
+    /**
+     * The engine's split keeps at most this share of income as Fun (spare money to enjoy, on top of the budgets);
+     * anything left over goes to the goals, or to set aside when there are none. Change the rule here.
+     */
+    static final int SUGGESTED_FUN_MAX_BP = 1_000;
 
     public record Share(BucketKind kind, int shareBp, String reason) {
     }
@@ -122,8 +127,9 @@ public final class BucketEngine {
     }
 
     /**
-     * The engine's own split, used when the Planner is off: cover commitments, budgets and goal savings first,
-     * then 1.5% giving and 3% set aside for investing if there is room, and the rest is fun.
+     * The engine's own split (the Planner drafts with it too): cover bills, budgets and goal savings first, then 1.5%
+     * giving and 3% set aside for investing if there is room. Fun keeps up to 10% of the income; the rest goes to the
+     * goals so they fill sooner (or to set aside when the family has no goal yet). A parent can change any of it.
      */
     public static List<Share> suggestion(Needs needs) {
         int c = minShare(needs.commitmentsDue(), needs.income());
@@ -132,13 +138,24 @@ public final class BucketEngine {
         int rest = WHOLE - c - e - g;
         int give = Math.min(rest, SUGGESTED_GIVING_BP);
         int invest = Math.min(rest - give, SUGGESTED_INVEST_BP);
-        int fun = rest - give - invest;
+        int fun = Math.min(rest - give - invest, SUGGESTED_FUN_MAX_BP);
+        int extra = rest - give - invest - fun;
+        boolean goals = !needs.goals().isEmpty();
+        String goalReason = g > 0 ? "Covers " + MoneyView.of(needs.goalSaving()).text() + " of goal saving" : "No goal saving yet";
+        if (extra > 0 && goals) {
+            goalReason = (g > 0 ? goalReason + ", plus" : "Holds") + " the money left after the rest, so the goals fill sooner";
+            g += extra;
+        } else if (extra > 0) {
+            invest += extra;
+        }
         return List.of(
-                new Share(BucketKind.COMMITMENTS, c, "Covers " + MoneyView.of(needs.commitmentsDue()).text() + " due this month"),
+                new Share(BucketKind.COMMITMENTS, c, "Covers " + MoneyView.of(needs.commitmentsDue()).text() + " of bills due this month"),
                 new Share(BucketKind.EVERYDAY, e, "Covers the budgets, " + MoneyView.of(needs.everyday()).text() + " a month"),
-                new Share(BucketKind.GOALS, g, "Covers " + MoneyView.of(needs.goalSaving()).text() + " of goal saving"),
-                new Share(BucketKind.INVEST_ASIDE, invest, invest > 0 ? "A small amount kept apart for the long term" : "No room this month"),
-                new Share(BucketKind.FUN, fun, "What is left after the rest"),
+                new Share(BucketKind.GOALS, g, goalReason),
+                new Share(BucketKind.INVEST_ASIDE, invest, invest > 0 ? (extra > 0 && !goals
+                        ? "Kept apart for the long term, with the money left after the rest" : "A small amount kept apart for the long term")
+                        : "No room this month"),
+                new Share(BucketKind.FUN, fun, fun > 0 ? "Spare money to enjoy, on top of the budgets" : "No room this month"),
                 new Share(BucketKind.GIVING, give, give > 0 ? "Optional. Turn it off any time" : "No room this month"));
     }
 
@@ -205,8 +222,7 @@ public final class BucketEngine {
             };
             Money shortBy = needed == null ? Money.zero(cur) : needed.minus(amount).max(Money.zero(cur));
             if (shortBy.isPositive()) {
-                warnings.add(kind.label() + " gets " + MoneyView.of(amount).text() + " but needs "
-                        + MoneyView.of(needed).text() + ": " + MoneyView.of(shortBy).text() + " short.");
+                warnings.add(shortLine(kind, amount, needed, shortBy));
             }
             buckets.add(new Bucket(kind, kind.label(), kind.about(), s.shareBp(), MoneyView.of(amount), from, to,
                     needed == null ? null : MoneyView.of(needed), MoneyView.of(shortBy), s.reason(),
@@ -219,11 +235,27 @@ public final class BucketEngine {
                 .plus(amounts.getOrDefault(BucketKind.EVERYDAY, Money.zero(cur)));
         boolean covered = survivalHeld.compareTo(survival) >= 0;
         if (!covered) {
-            warnings.add(0, "This split leaves Survival uncovered: commitments and everyday need "
-                    + MoneyView.of(survival).text() + ".");
+            warnings.add(0, "This split doesn't cover the basics. Bills due this month and the budgets need "
+                    + MoneyView.of(survival).text() + ", and it gives them " + MoneyView.of(survivalHeld).text() + ".");
         }
         return new Buckets(planId, status, proposedBy, month, MoneyView.of(income), buckets, MoneyView.of(survival),
                 covered, tiers(needs), warnings);
+    }
+
+    /** A bucket that holds less than the family's own numbers need, in plain words. */
+    static String shortLine(BucketKind kind, Money amount, Money needed, Money shortBy) {
+        String has = MoneyView.of(amount).text();
+        String need = MoneyView.of(needed).text();
+        String gap = MoneyView.of(shortBy).text();
+        return switch (kind) {
+            case COMMITMENTS -> "Bills due this month come to " + need + ", but this split puts " + has
+                    + " towards them, " + gap + " too little.";
+            case EVERYDAY -> "Your budgets and pocket money come to " + need + " a month, but this split gives everyday "
+                    + "spending " + has + ", " + gap + " too little.";
+            case GOALS -> "The goal saving you picked is " + need + " a month, but this split gives goals " + has
+                    + ", " + gap + " too little.";
+            default -> kind.label() + " gets " + has + " but needs " + need + ", " + gap + " too little.";
+        };
     }
 
     private static List<Item> items(BucketKind kind, Money amount, Needs needs) {
@@ -240,10 +272,16 @@ public final class BucketEngine {
                             + (monthly.isPositive() ? "" : ", not funded yet");
                     items.add(item(g.name(), MoneyView.of(monthly), amount, g.tier(), note));
                 }
+                Money extra = amount.minus(needs.goalSaving());
+                if (!needs.goals().isEmpty() && extra.isPositive()) {
+                    items.add(item("Extra this month", MoneyView.of(extra), amount, null,
+                            "Left after the rest. It goes to the goals in order, so they fill sooner"));
+                }
             }
             case INVEST_ASIDE -> items.add(item("Set aside this month", MoneyView.of(amount), amount, null,
                     "Education only: the app never names a fund or product"));
-            case FUN -> items.add(item("Fun money this month", MoneyView.of(amount), amount, null, null));
+            case FUN -> items.add(item("Spare money to enjoy", MoneyView.of(amount), amount, null,
+                    "On top of the eating out and entertainment budgets"));
             case GIVING -> items.add(item("Charity and sadaqah", MoneyView.of(amount), amount, null, null));
         }
         return items;

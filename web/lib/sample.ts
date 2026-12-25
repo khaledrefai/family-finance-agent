@@ -293,7 +293,7 @@ export const buckets = {
   list: [
     {
       id: "commitments", name: "Commitments", color: "var(--s1)", amountMinor: 1_720_000, percent: 49.9, from: 0, to: 49.86,
-      about: "Survival first: rent, school and bills are covered before anything else.",
+      about: "Bills first: rent, school fees and bills are covered before anything else.",
       items: [
         { label: "Rent reserve (4 cheques a year)", amountMinor: 1_000_000, share: 58.1 },
         { label: "School fees reserve (3 terms)", amountMinor: 375_000, share: 21.8 },
