@@ -200,6 +200,15 @@ public final class CashflowEngine {
         return regular[0].plus(reserves[0]).plus(shortfall[0]);
     }
 
+    /**
+     * What commitments take in a usual month: regular payments and the monthly reserves, without this month's reserve
+     * gaps. A family that has saved nothing yet for its next rent cheque has a big gap in its first month; that is
+     * catching up once, not what a month costs, so the emergency buffer is sized on this.
+     */
+    public Money commitmentsMonthly() {
+        return regular[0].plus(reserves[0]);
+    }
+
     public Money everyday() {
         return everyday;
     }

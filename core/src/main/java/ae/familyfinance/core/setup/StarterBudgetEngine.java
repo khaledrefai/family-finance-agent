@@ -26,7 +26,10 @@ public final class StarterBudgetEngine {
     static final int MAX_EVERYDAY_BP = 6_000;
     static final long BUDGET_ROUND_MINOR = 5_000;
     static final long POCKET_ROUND_MINOR = 500;
-    /** The emergency buffer holds this many months of commitments and everyday spending. */
+    /**
+     * The emergency buffer holds this many months of a usual month's commitments (rent and school fees spread over the
+     * year, not this month's catch-up) and everyday spending. Change the rule here.
+     */
     static final int BUFFER_MONTHS = 3;
     static final long BUFFER_ROUND_MINOR = 100_000;
 
@@ -183,8 +186,8 @@ public final class StarterBudgetEngine {
     public static Buffer buffer(Money commitments, Money everyday) {
         Money month = commitments.plus(everyday);
         Money target = month.times(BUFFER_MONTHS).roundedUpTo(BUFFER_ROUND_MINOR);
-        return new Buffer(MoneyView.of(target), BUFFER_MONTHS + " months of commitments and everyday spending ("
-                + text(month) + " a month), rounded up to the next AED 1,000");
+        return new Buffer(MoneyView.of(target), BUFFER_MONTHS + " months of a usual month's bills and everyday spending ("
+                + text(month) + " a month, with rent and school fees spread over the year), rounded up to the next AED 1,000");
     }
 
     /** Whole dirhams in a sentence ("AED 4,593", not "AED 4,593.33"); the exact amounts stay in the fields. */
