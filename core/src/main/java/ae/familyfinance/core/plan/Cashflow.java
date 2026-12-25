@@ -44,7 +44,19 @@ public record Cashflow(
     }
 
     /** "Free until pay day": money you can use now, minus everything that has to be paid before the next pay. */
-    public record UntilNextIncome(LocalDate nextIncomeOn, String nextIncomeLabel, MoneyView free, List<Line> why) {
+    public record UntilNextIncome(LocalDate nextIncomeOn, String nextIncomeLabel, MoneyView free, List<Line> why,
+                                  List<PayPending> payPending) {
+
+        public UntilNextIncome(LocalDate nextIncomeOn, String nextIncomeLabel, MoneyView free, List<Line> why) {
+            this(nextIncomeOn, nextIncomeLabel, free, why, List.of());
+        }
+    }
+
+    /**
+     * Pay that has come but isn't in the typed balance yet, so "free until pay day" still adds it. Today asks a parent
+     * "Has it arrived?"; yes, or typing the balance again on a later day, stops it being added.
+     */
+    public record PayPending(java.util.UUID incomeId, String name, LocalDate on, MoneyView amount) {
     }
 
     public enum State {

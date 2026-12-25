@@ -121,4 +121,47 @@ class FreshStartIntegrationTest extends PostgresIntegrationTest {
                 .andExpect(status().isBadRequest());
         postJson("/api/fresh-start/preview", login("layla"), "{\"accounts\":[]}").andExpect(status().isForbidden());
     }
+
+    @Test
+    void on_pay_day_a_salary_not_in_the_balance_yet_still_counts_until_a_parent_says_it_is_in() throws Exception {
+        String t = "Bearer " + read(postJson("/api/auth/signup", null, """
+                {"displayName":"Huda","username":"hudap%s","password":"family-pass-1"}""".formatted(tag))
+                .andExpect(status().isCreated())).get("accessToken").asText();
+        LocalDate today = LocalDate.now(ZoneId.of("Asia/Dubai"));
+        String salary = read(postJson("/api/plan/income", t, """
+                {"name":"Salary","kind":"FIXED","amount":"20000","frequency":"MONTHLY","nextOn":"%s"}"""
+                .formatted(today)).andExpect(status().isCreated())).get("id").asText();
+        postJson("/api/plan/commitments", t, """
+                {"name":"Rent","kind":"RENT","amount":"9000","frequency":"MONTHLY","nextDueOn":"%s"}"""
+                .formatted(today.plusDays(6))).andExpect(status().isCreated());
+        String bank = read(postJson("/api/accounts", t, """
+                {"kind":"BANK","label":"Current","balance":"2000","asOf":"%s"}""".formatted(today.minusDays(1)))
+                .andExpect(status().isCreated())).get("id").asText();
+
+        // The balance is from yesterday: today's salary isn't in it, and it pays the rent after pay day
+        JsonNode cf = read(mvc.perform(get("/api/plan/cashflow").header("Authorization", t)).andExpect(status().isOk()));
+        assertThat(cf.at("/untilNextIncome/payPending/0/incomeId").asText()).isEqualTo(salary);
+        assertThat(cf.at("/untilNextIncome/payPending/0/amount/minor").asLong()).isEqualTo(2_000_000);
+        long pending = cf.at("/untilNextIncome/free/minor").asLong();
+        assertThat(pending).isEqualTo(200_000 + 2_000_000 - 900_000);
+
+        // Start over says the same, and adds the pay on its way
+        String counts = "{\"accounts\":[{\"accountId\":\"%s\",\"balance\":\"2,000\"}]}".formatted(bank);
+        JsonNode p = read(postJson("/api/fresh-start/preview", t, counts).andExpect(status().isOk()));
+        assertThat(p.at("/payComingTotal/minor").asLong()).isEqualTo(2_000_000);
+        assertThat(p.at("/left/minor").asLong()).isEqualTo(200_000 + 2_000_000 - 900_000);
+        String countsIn = "{\"accounts\":[{\"accountId\":\"%s\",\"balance\":\"22,000\"}],\"payIn\":true}".formatted(bank);
+        JsonNode in = read(postJson("/api/fresh-start/preview", t, countsIn).andExpect(status().isOk()));
+        assertThat(in.at("/payComingTotal/minor").asLong()).isZero();
+        assertThat(in.at("/left/minor").asLong()).isEqualTo(p.at("/left/minor").asLong());
+
+        // "Yes, it's in": no longer added
+        JsonNode after = read(postJson("/api/plan/income/" + salary + "/arrived", t, "{\"on\":\"%s\"}".formatted(today))
+                .andExpect(status().isOk()));
+        assertThat(after.at("/untilNextIncome/payPending").size()).isZero();
+        assertThat(after.at("/untilNextIncome/free/minor").asLong()).isEqualTo(pending - 2_000_000);
+        // A pay day still to come can't be marked
+        postJson("/api/plan/income/" + salary + "/arrived", t, "{\"on\":\"%s\"}".formatted(today.plusDays(1)))
+                .andExpect(status().isBadRequest());
+    }
 }

@@ -78,6 +78,7 @@ public class MoneyFacts {
         Map<UUID, Bill> bills = new LinkedHashMap<>();
         List<CardDue> dues = new ArrayList<>();
         long spendable = 0;
+        LocalDate balancesAsOf = null;
         for (AccountFact a : accounts) {
             if (a.isCard()) {
                 List<CardLine> lines = cardLines.getOrDefault(a.id(), List.of());
@@ -90,10 +91,13 @@ public class MoneyFacts {
                 dues.add(new CardDue(a.id(), a.label(), next.dueOn(), next.bill().minor()));
             } else if (a.isSpendable()) {
                 spendable = Math.addExact(spendable, a.balanceMinor());
+                if (balancesAsOf == null || a.asOf().isAfter(balancesAsOf)) {
+                    balancesAsOf = a.asOf();
+                }
             }
         }
         CashflowEngine engine = new CashflowEngine(new Facts(today, currency, incomes, commitments, budgets, goals,
-                spendable, dues));
+                spendable, dues, balancesAsOf, arrived(family, today)));
         return new Snapshot(family, today, currency, incomes, commitments, budgets, goals, accounts, cardLines, bills, engine);
     }
 
@@ -102,6 +106,16 @@ public class MoneyFacts {
     }
 
     // ------------------------------------------------------------------ queries
+
+    /** Pay days a parent said have reached the account, from the last two months (older ones no longer matter). */
+    private java.util.Set<CashflowEngine.Arrived> arrived(UUID family, LocalDate today) {
+        return new java.util.HashSet<>(db.sql("""
+                SELECT a.income_id, a.pay_on FROM income_arrival a JOIN income i ON i.id = a.income_id
+                WHERE i.family_id = ? AND a.pay_on >= ?
+                """).params(family, today.minusMonths(2))
+                .query((rs, n) -> new CashflowEngine.Arrived(rs.getObject(1, UUID.class), rs.getObject(2, LocalDate.class)))
+                .list());
+    }
 
     private List<IncomeFact> incomes(UUID family) {
         Map<UUID, List<Dated>> receipts = new HashMap<>();

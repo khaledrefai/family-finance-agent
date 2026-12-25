@@ -78,11 +78,28 @@ public final class CashflowEngine {
     public record CardDue(UUID accountId, String label, LocalDate dueOn, long amountMinor) {
     }
 
+    /** A parent said this pay has reached the account (so the typed balance already holds it). */
+    public record Arrived(UUID incomeId, LocalDate on) {
+    }
+
     /**
      * {@code spendableNowMinor}: current accounts plus cash, as the family typed them (savings accounts excluded).
+     * {@code balancesAsOf}: the last day those balances were typed. A pay day on or after it, up to today, may not be
+     * in them yet: it still counts as arriving until a parent says it is in ({@code arrived}) or types the balance
+     * again on a later day. Null (tests, old callers) means the balances are taken to hold every pay up to today.
      */
     public record Facts(LocalDate today, String currency, List<IncomeFact> incomes, List<CommitmentFact> commitments,
-                        List<BudgetFact> budgets, List<GoalFact> goals, long spendableNowMinor, List<CardDue> cardBills) {
+                        List<BudgetFact> budgets, List<GoalFact> goals, long spendableNowMinor, List<CardDue> cardBills,
+                        LocalDate balancesAsOf, java.util.Set<Arrived> arrived) {
+
+        public Facts(LocalDate today, String currency, List<IncomeFact> incomes, List<CommitmentFact> commitments,
+                     List<BudgetFact> budgets, List<GoalFact> goals, long spendableNowMinor, List<CardDue> cardBills) {
+            this(today, currency, incomes, commitments, budgets, goals, spendableNowMinor, cardBills, null, java.util.Set.of());
+        }
+    }
+
+    /** A pay day that has come (today or a little earlier) but is not in the typed balance yet. */
+    public record PayPending(UUID incomeId, String name, LocalDate on, Money amount) {
     }
 
     /** One dated payment of a commitment, and whether its reserve covers it. */
@@ -301,6 +318,10 @@ public final class CashflowEngine {
         List<Line> why = new ArrayList<>();
         Money total = money(f.spendableNowMinor());
         why.add(new Line("In current accounts and cash today", view(total), null));
+        for (PayPending p : payPending()) {
+            total = total.plus(p.amount());
+            why.add(new Line(p.name() + " of " + DAY_MONTH.format(p.on()) + ", not in your balance yet", view(p.amount()), null));
+        }
         if (!date.isAfter(today)) {
             return new Projection(total, why);
         }
@@ -395,6 +416,35 @@ public final class CashflowEngine {
             }
         }
         out.sort(Comparator.comparing(Due::on).thenComparing(Due::name));
+        return List.copyOf(out);
+    }
+
+    /**
+     * Pay that has come but isn't in the typed balance yet: for each regular income, its latest pay day up to today,
+     * when that day is on or after the day the balances were last typed and no parent has said it arrived. Only the
+     * latest one, so a balance left untouched for months doesn't add up several pays.
+     */
+    public List<PayPending> payPending() {
+        LocalDate asOf = f.balancesAsOf();
+        if (asOf == null || asOf.isAfter(f.today())) {
+            return List.of();
+        }
+        List<PayPending> out = new ArrayList<>();
+        for (IncomeFact i : f.incomes()) {
+            List<LocalDate> d = incomeDates(i, asOf, f.today());
+            if (d.isEmpty()) {
+                continue;
+            }
+            LocalDate last = d.get(d.size() - 1);
+            if (f.arrived() != null && f.arrived().contains(new Arrived(i.id(), last))) {
+                continue;
+            }
+            Money amount = i.kind() == IncomeKind.VARIABLE ? plannedMonthly(i) : money(i.amountMinor());
+            if (amount.isPositive()) {
+                out.add(new PayPending(i.id(), i.name(), last, amount));
+            }
+        }
+        out.sort(Comparator.comparing(PayPending::on).thenComparing(PayPending::name));
         return List.copyOf(out);
     }
 
@@ -766,7 +816,8 @@ public final class CashflowEngine {
             why.add(new Line("Kept for " + o.commitment().name() + " on " + DAY_MONTH.format(o.on()) + ", its reserve is short",
                     view(o.shortBy().negate()), null));
         }
-        return new UntilNextIncome(next, label, view(free), why);
+        return new UntilNextIncome(next, label, view(free), why, payPending().stream()
+                .map(x -> new Cashflow.PayPending(x.incomeId(), x.name(), x.on(), view(x.amount()))).toList());
     }
 
     /**

@@ -224,6 +224,26 @@ public class PlanService {
         refitBuckets(me);
     }
 
+    /**
+     * A parent says a pay day's money has reached the account. From then on the typed balance is taken to hold it,
+     * so "free until pay day" stops adding it. Only a pay day that has come (today or earlier) can be marked.
+     */
+    @Transactional
+    public Cashflow payArrived(CurrentMember me, UUID incomeId, LocalDate on) {
+        requireParent(me);
+        db.sql("SELECT kind FROM income WHERE id = ? AND family_id = ? AND status = 'ACTIVE'").params(incomeId, me.familyId())
+                .query(String.class).optional()
+                .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "Income not found"));
+        if (on == null || on.isAfter(LocalDate.now(clock))) {
+            throw new ApiException(HttpStatus.BAD_REQUEST, "That pay day hasn't come yet");
+        }
+        db.sql("""
+                INSERT INTO income_arrival (income_id, pay_on, confirmed_by) VALUES (?, ?, ?)
+                ON CONFLICT (income_id, pay_on) DO NOTHING
+                """).params(incomeId, on, me.memberId()).update();
+        return cashflow(me);
+    }
+
     /** A variable income was paid: record it, and say straight away if it came in below the planning base. */
     @Transactional
     public ReceiptResult addReceipt(CurrentMember me, UUID incomeId, NewReceipt r) {

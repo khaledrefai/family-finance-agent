@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
-import { Account, core, day } from "@/lib/live";
+import { Account, core, day, PayPending } from "@/lib/live";
 import { Counts, FreshPlan, FreshProgress, freshStart } from "@/lib/fresh-start";
 import { Back, BudgetBar, Loading, Masthead, TRUST } from "../../../ui";
 import { useSession } from "../../../use-session";
@@ -22,10 +22,13 @@ export default function StartOverPage() {
   const [busy, setBusy] = useState(false);
   const [note, setNote] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [payPending, setPayPending] = useState<PayPending[]>([]);
+  const [payIn, setPayIn] = useState(false);
 
   const load = useCallback(async () => {
     try {
-      const [a, p] = await Promise.all([core.accounts(), freshStart.current()]);
+      const [a, p, cf] = await Promise.all([core.accounts(), freshStart.current(), core.cashflow().catch(() => null)]);
+      setPayPending(cf?.untilNextIncome?.payPending ?? []);
       setAccounts(a.filter((x) => x.kind === "CASH" || (x.kind === "BANK" && !x.savings)));
       setProgress(p ?? null);
       if (p) setStep("progress");
@@ -48,7 +51,7 @@ export default function StartOverPage() {
     setBusy(true);
     setError(null);
     try {
-      setPlan(await freshStart.preview(counts));
+      setPlan(await freshStart.preview(counts, payIn));
       setStep("preview");
       window.scrollTo({ top: 0 });
     } catch (err) {
@@ -62,7 +65,7 @@ export default function StartOverPage() {
     setBusy(true);
     setError(null);
     try {
-      const s = await freshStart.start(counts);
+      const s = await freshStart.start(counts, payIn);
       setProgress(s.progress);
       setStep("progress");
       setTyped({});
@@ -126,6 +129,19 @@ export default function StartOverPage() {
                 </label>
               ))}
               <p className="muted" style={{ margin: 0, fontSize: 13 }}>Leave one empty if you are not sure: the app keeps what it expects there.</p>
+              {payPending.map((pay) => (
+                <fieldset key={pay.incomeId + pay.on} style={{ border: 0, padding: 0, margin: 0, display: "grid", gap: 4 }}>
+                  <legend style={{ padding: 0 }}><b>Is your {pay.name} of {pay.amount.text} ({day(pay.on)}) in what you typed?</b></legend>
+                  <label style={{ display: "flex", gap: 8, alignItems: "center" }}>
+                    <input type="radio" name="pay-in" checked={!payIn} onChange={() => setPayIn(false)} style={{ width: "auto" }} />
+                    Not yet, it is still on its way
+                  </label>
+                  <label style={{ display: "flex", gap: 8, alignItems: "center" }}>
+                    <input type="radio" name="pay-in" checked={payIn} onChange={() => setPayIn(true)} style={{ width: "auto" }} />
+                    Yes, it&apos;s already in
+                  </label>
+                </fieldset>
+              ))}
               <button type="submit" disabled={busy || counts.length === 0}>{busy ? "Working it out…" : "See my fresh plan"}</button>
             </section>
             {progress && <button type="button" className="text" onClick={() => setStep("progress")}>Back to the fresh plan</button>}
@@ -173,6 +189,12 @@ function PreviewView({ plan, busy, onBack, onStart }: { plan: FreshPlan; busy: b
             </div>
           ))}
           <div className="row total"><span>You have</span><b>{plan.moneyNow.text}</b></div>
+          {plan.payComing.map((p) => (
+            <div key={p.name + p.on} className="row">
+              <span>{p.name} <span className="muted">· {day(p.on)}{p.note ? ` · ${p.note}` : ""}</span></span>
+              <b>+{p.amount.text}</b>
+            </div>
+          ))}
         </div>
       </section>
 

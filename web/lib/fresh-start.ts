@@ -17,7 +17,9 @@ export interface FreshLine { category: string; label: string; essential: boolean
 
 export interface FreshPlan {
   today: string; until: string; nextPayOn: string | null; nextPayLabel: string | null; days: number;
-  accounts: FreshAccount[]; moneyNow: MoneyView; unplaced: MoneyView; extra: MoneyView; dues: FreshDue[];
+  accounts: FreshAccount[]; moneyNow: MoneyView; unplaced: MoneyView; extra: MoneyView;
+  /** Pay that has come but isn't in what was typed yet: added to the money now. */
+  payComing: FreshDue[]; payComingTotal: MoneyView; dues: FreshDue[];
   mustPay: MoneyView; left: MoneyView; perDay: MoneyView; perWeek: MoneyView; usualTotal: MoneyView;
   spare: MoneyView; shortBy: MoneyView; state: FreshState; lines: FreshLine[]; headline: string;
   notes: string[]; tips: string[];
@@ -35,9 +37,10 @@ export type Counts = { accountId: string; balance: string }[];
 
 export const freshStart = {
   current: () => call<FreshProgress | undefined>("/api/fresh-start"),
-  preview: (accounts: Counts) =>
-    call<FreshPlan>("/api/fresh-start/preview", { method: "POST", body: JSON.stringify({ accounts }) }),
-  start: (accounts: Counts) =>
-    call<{ plan: FreshPlan; progress: FreshProgress }>("/api/fresh-start", { method: "POST", body: JSON.stringify({ accounts }) }),
+  /** {@code payIn}: a pay day has come and its money is already in what was typed. */
+  preview: (accounts: Counts, payIn = false) =>
+    call<FreshPlan>("/api/fresh-start/preview", { method: "POST", body: JSON.stringify({ accounts, payIn }) }),
+  start: (accounts: Counts, payIn = false) =>
+    call<{ plan: FreshPlan; progress: FreshProgress }>("/api/fresh-start", { method: "POST", body: JSON.stringify({ accounts, payIn }) }),
   end: () => call<void>("/api/fresh-start", { method: "DELETE" }),
 };
