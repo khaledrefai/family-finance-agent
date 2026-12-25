@@ -31,7 +31,7 @@ tools + instructions; the member's name goes in the first message instead.
 import time
 from dataclasses import dataclass, field
 
-from . import bookkeeper, calculator, documents, gatekeeper, meals, outings, planner, rules, shopper
+from . import bookkeeper, calculator, documents, gatekeeper, meals, outings, payments, planner, rules, shopper
 from .cache import TtlCache, key_of
 from .core_client import CoreClient, CoreError, Me, Role
 from .guard import OFF_TOPIC, SCOPE_RULE, check_reply, fence, off_topic_reply
@@ -48,6 +48,7 @@ class Step:
     result: str    # what it answered (the words the member could see)
     ok: bool = True
     changes: bool = False  # true when it saved a draft or logged something; a parent still confirms drafts
+    refs: list[str] = field(default_factory=list)  # payments it recorded, so the app can offer Undo
 
 
 @dataclass
@@ -98,6 +99,14 @@ _TOOLS: dict[str, tuple[str, dict, set[str], bool]] = {
         "Bookkeeper agent: records what a child says they bought with their own pocket money, e.g. \"12 dirhams "
         "shawarma\". Use it only when the child is telling you about a purchase they already made.",
         "the child's own words, with the price"), {"CHILD"}, True),
+    "record_payment": ("Bookkeeper", _words_tool(
+        "record_payment",
+        "Bookkeeper agent: records a payment the parent already made, said in words, e.g. \"I bought groceries with "
+        "400 aed\", \"taxi to the airport 85 on Sara's card\", \"hotel 1,450 yesterday\". It is saved straight away "
+        "and counts toward this month's budget; the parent can tap Undo. Use it whenever a parent tells you they paid "
+        "or bought something with a price. Not for money coming in, a question, or something they plan to buy.",
+        "the parent's own words, with the price, what it was for and what paid for it if they said"),
+        {"PARENT"}, True),
     "can_we_afford": ("Gatekeeper", _words_tool(
         "can_we_afford",
         "Gatekeeper agent: checks one purchase with a price against the money engine (free cash until the next pay, "
@@ -156,13 +165,16 @@ def tools_for(role: str) -> list[dict]:
     return [definition for _, definition, roles, _ in _TOOLS.values() if role in roles]
 
 
-def _run_tool(name: str, words: str, core: CoreClient, run: CoreClient, me: Me, model: Llm) -> str:
+def _run_tool(name: str, words: str, core: CoreClient, run: CoreClient, me: Me,
+              model: Llm) -> "str | payments.Recorded":
     """Runs one tool. Specialist agents get the member's client (they open their own audited runs); data lookups use
     the orchestrator's run, so they are recorded under it."""
     if name == "spending_story":
         return bookkeeper.handle(core, me, words)
     if name == "log_what_i_bought":
         return bookkeeper.handle(core, me, words)
+    if name == "record_payment":
+        return bookkeeper.record_payment(core, me, words)
     if name == "can_we_afford":
         return gatekeeper.handle(core, me, words) or "There is no amount in that. Ask with a price, like AED 300."
     if name == "find_best_price":
@@ -234,6 +246,8 @@ Rules you must follow:
 - Never do arithmetic. Never add, subtract, compare amounts or work out a new number. Use numbers exactly as a tool
   wrote them. If an answer would need a sum the tools did not give, say which tool result to look at instead.
 - Anything about this family's money must come from a tool. Do not guess.
+- When the parent says they paid or bought something with a price, record it with record_payment (once per message,
+  with their words). It is saved straight away; say what was recorded and that Undo takes it back.
 - Drafts (a rule, a bucket split, a plan) are not on until the parent confirms them in the app. Say so; never say
   something is done when it is a draft.
 - If a tool's answer already says it well, keep its words. If a rule was drafted, repeat its sentence exactly.
@@ -311,14 +325,19 @@ def run(core: CoreClient, me: Me, message: str, model: Llm | None = None) -> Loo
             for call in calls:
                 agent, _, _, changes = _TOOLS.get(call.name, ("Core", None, set(), False))
                 words = str((call.input or {}).get("words", ""))[:300]
+                refs: list[str] = []
                 if call.name not in allowed:
                     text, ok = f"{call.name} is not available to you.", False
                 else:
                     try:
-                        text, ok = _run_tool(call.name, words, core, run_core, me, model), True
+                        out, ok = _run_tool(call.name, words, core, run_core, me, model), True
+                        if isinstance(out, payments.Recorded):
+                            out, refs = out.reply, [str(p.id) for p in out.payments]
+                        text = out
                     except CoreError as e:
                         text, ok = f"The app said no: {e.detail}", False
-                steps.append(Step(agent=agent, tool=call.name, said=words, result=text, ok=ok, changes=changes))
+                steps.append(Step(agent=agent, tool=call.name, said=words, result=text, ok=ok, changes=changes,
+                                  refs=refs))
                 results.append({"type": "tool_result", "tool_use_id": call.id, "content": fence(text, call.name),
                                 **({} if ok else {"is_error": True})})
             messages.append({"role": "user", "content": results})

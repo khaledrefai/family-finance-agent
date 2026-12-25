@@ -2,6 +2,7 @@
 
   * A child tells it what they bought  -> parse into typed items -> core records them -> confirm.
   * A parent asks where a child's money went -> core works out the numbers -> we tell the story.
+  * A parent says what they paid ("groceries 400 on the Visa") -> saved as a payment (payments.py).
 
 The member's own token is used for every core call, so a child can only log and read their own spending.
 """
@@ -10,6 +11,7 @@ import re
 from datetime import date, datetime
 from zoneinfo import ZoneInfo
 
+from . import payments
 from .core_client import CoreClient, CoreError, Me, Member, Role
 from .spend_parser import parse_spend
 from .spend_story import ask_for_amount, child_confirmation, parent_story
@@ -60,6 +62,16 @@ def handle(core: CoreClient, me: Me, message: str) -> str:
         return _log(core, message, today)
     except CoreError as e:
         return f"I couldn't do that. {e.detail}."
+
+
+def record_payment(core: CoreClient, me: Me, message: str) -> "payments.Recorded":
+    """A parent's payment said in words ("I bought groceries with 400 aed"), saved like Money > Add spending."""
+    if me.role is not Role.PARENT:
+        return payments.Recorded(handle(core, me, message))  # a child's words are logged as their own spending
+    try:
+        return payments.record(core, me, message, today_in_uae())
+    except CoreError as e:
+        return payments.Recorded(f"I couldn't record that. {e.detail}.")
 
 
 def _log(core: CoreClient, message: str, today: date) -> str:

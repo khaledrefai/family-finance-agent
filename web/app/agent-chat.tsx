@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { agent, AgentStep } from "@/lib/api";
-import { rulesApi } from "@/lib/live";
+import { core, rulesApi } from "@/lib/live";
 
 interface Turn {
   from: "me" | "agent";
@@ -11,6 +11,8 @@ interface Turn {
   rule?: { id: string; state: "draft" | "on" | "busy"; note?: string };
   steps?: AgentStep[];
   planned?: boolean;
+  // Payments the Bookkeeper just recorded from the parent's words: one tap takes them back
+  recorded?: { ids: string[]; state: "saved" | "busy" | "undone"; note?: string };
 }
 
 // The Gatekeeper's answer after drafting a rule: I've written this down as a rule: "No energy drinks for Layla" (...)
@@ -47,8 +49,10 @@ export function AgentChat({
       // A rule the Gatekeeper drafted, from the answer or from the step that drafted it
       const label = [res.reply, ...(res.steps ?? []).map((s) => s.result)].map((t) => t.match(DRAFTED)?.[1]).find(Boolean);
       const draft = label ? (await rulesApi.list().catch(() => [])).find((r) => r.status === "DRAFT" && r.label === label) : undefined;
+      const ids = (res.steps ?? []).filter((s) => s.tool === "record_payment").flatMap((s) => s.refs ?? []);
       setTurns((t) => [...t, {
         from: "agent", text: res.reply, rule: draft && { id: draft.id, state: "draft" }, steps: res.steps, planned: res.planned,
+        recorded: ids.length ? { ids, state: "saved" } : undefined,
       }]);
       onReply?.();
     } catch (err) {
@@ -70,6 +74,18 @@ export function AgentChat({
     }
   }
 
+  async function undo(i: number, ids: string[]) {
+    const set = (recorded: Turn["recorded"]) => setTurns((t) => t.map((x, j) => (j === i ? { ...x, recorded } : x)));
+    set({ ids, state: "busy" });
+    try {
+      for (const id of ids) await core.undoPayment(id);
+      set({ ids, state: "undone", note: ids.length > 1 ? "Undone. Those payments no longer count." : "Undone. That payment no longer counts." });
+      onReply?.();
+    } catch (err) {
+      set({ ids, state: "saved", note: (err as Error).message });
+    }
+  }
+
   return (
     <section className="panel chat" aria-label={title}>
       <strong>{title}</strong>
@@ -87,6 +103,13 @@ export function AgentChat({
                 </button>
               )}
               {t.rule?.note && <p className="muted" role="status">{t.rule.note}</p>}
+              {t.recorded && t.recorded.state !== "undone" && (
+                <button type="button" className="quiet" style={{ justifySelf: "start" }} disabled={t.recorded.state === "busy"}
+                  onClick={() => undo(i, t.recorded!.ids)}>
+                  {t.recorded.state === "busy" ? "Undoing…" : "Undo"}
+                </button>
+              )}
+              {t.recorded?.note && <p className="muted" role="status">{t.recorded.note}</p>}
               {t.steps && t.steps.length > 0 && <Steps steps={t.steps} planned={!!t.planned} />}
               {source && <p className="turn-source">{source}</p>}
             </div>
@@ -120,6 +143,7 @@ export function AgentChat({
 const TOOL_WORDS: Record<string, string> = {
   spending_story: "looked at the spending",
   log_what_i_bought: "logged what was bought",
+  record_payment: "recorded the payment",
   can_we_afford: "checked the money and the family rules",
   find_best_price: "searched the shops",
   draft_family_rule: "wrote a rule draft",
@@ -147,7 +171,7 @@ function Steps({ steps, planned }: { steps: AgentStep[]; planned: boolean }) {
           <li key={i} className={s.ok ? undefined : "failed"}>
             <b>{s.agent === "Core" ? "Money engine" : s.agent}</b> {TOOL_WORDS[s.tool] ?? s.tool}
             {s.said && <span className="muted"> · asked: &ldquo;{s.said}&rdquo;</span>}
-            {s.changes && <span className="step-tag">{s.tool === "log_what_i_bought" ? "logged" : "draft, needs a parent's tap"}</span>}
+            {s.changes && <span className="step-tag">{s.tool === "log_what_i_bought" || s.tool === "record_payment" ? "saved" : "draft, needs a parent's tap"}</span>}
             <span className="step-result">{s.result.length > 240 ? `${s.result.slice(0, 240)}…` : s.result}</span>
           </li>
         ))}

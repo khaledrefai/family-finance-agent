@@ -54,7 +54,7 @@ export default function AgentsPage() {
         </p>
         {error && <p className="error" role="alert">{error}</p>}
         {runs === null && !error && <p className="muted">Loading…</p>}
-        {runs?.length === 0 && <p className="empty">No agent runs yet. Ask something in <Link href="/parent/ask" className="link">Ask</Link>.</p>}
+        {runs?.length === 0 && <p className="empty">No agent runs yet. Say something in <Link href="/parent/ask" className="link">Chat</Link>.</p>}
         {runs?.map((r) => <RunCard key={r.id} run={r} />)}
       </section>
     </div>

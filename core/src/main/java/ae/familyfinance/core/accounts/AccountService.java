@@ -180,6 +180,19 @@ public class AccountService {
                 from.label(), to == null ? null : to.id(), cardBill);
     }
 
+    /** Takes back a payment a parent typed in (Money > Add spending, or told in Chat). Only typed-in payments. */
+    @Transactional
+    public void deletePayment(CurrentMember me, UUID id) {
+        requireParent(me);
+        db.sql("UPDATE ledger_transaction SET duplicate_of_id = NULL WHERE duplicate_of_id = ? AND family_id = ?")
+                .params(id, me.familyId()).update();
+        int gone = db.sql("DELETE FROM ledger_transaction WHERE id = ? AND family_id = ? AND source = 'MANUAL'")
+                .params(id, me.familyId()).update();
+        if (gone == 0) {
+            throw new ApiException(HttpStatus.NOT_FOUND, "That payment isn't there any more");
+        }
+    }
+
     @Transactional(readOnly = true)
     public CardCheck cardCheck(CurrentMember me, UUID accountId, String amountText) {
         requireParent(me);

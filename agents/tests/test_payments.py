@@ -1,0 +1,126 @@
+"""A parent tells Chat what they paid ("I bought groceries with 400 aed") and it is recorded as a payment."""
+
+from datetime import date
+
+import pytest
+from fastapi.testclient import TestClient
+
+from app import payments
+from app.core_client import Account, Me
+from app.main import app
+
+from .conftest import ACCOUNTS, MEMBERS, OMAR, SARA
+from .test_agent_loop import ScriptedClaude, llm_on, text, tool_use
+
+AUTH = {"Authorization": "Bearer x"}
+TODAY = date(2026, 10, 23)
+VISA, MASTERCARD, CASH, ENBD = (ACCOUNTS[2]["id"], ACCOUNTS[3]["id"], ACCOUNTS[4]["id"], ACCOUNTS[0]["id"])
+
+
+def as_parent(core, name="Omar"):
+    core.who = next(m for m in MEMBERS if m["displayName"] == name)
+
+
+@pytest.mark.parametrize("message, expected", [
+    ("I bought groceries with 400 aed", [("400", "Groceries", "GROCERIES")]),
+    ("groceries 400 dirhams", [("400", "Groceries", "GROCERIES")]),
+    ("taxi to the airport 85 dirhams", [("85", "Taxi to airport", "TRANSPORT")]),
+    ("hotel in Ras Al Khaimah 1,450 for the weekend", [("1450", "Hotel Ras Al Khaimah weekend", "HOTEL")]),
+    ("Paid 230 at Carrefour on Sara's card yesterday", [("230", "Groceries at Carrefour", "GROCERIES")]),
+    ("dinner at Zaatar w Zeit 180 and taxi 40", [("180", "Dinner at Zaatar w Zeit", "EATING_OUT"),
+                                                 ("40", "Taxi", "TRANSPORT")]),
+    ("milk and bread 45", [("45", "Milk bread", "GROCERIES")]),
+    ("I spent 75.50 on cinema tickets cash", [("75.50", "Cinema tickets", "ENTERTAINMENT")]),
+    ("fuel 150 on the visa 7710", [("150", "Fuel", "TRANSPORT")]),
+])
+def test_reads_payments_in_a_parents_words(message, expected):
+    found = payments.read_payments(message, {"visa", "sara", "mastercard", "7710", "omar"})
+    assert [(p.amount, p.description, p.category) for p in found] == expected
+
+
+@pytest.mark.parametrize("message", [
+    "Anything over AED 100 needs me",
+    "I got a AED 5,000 bonus",
+    "Can we afford a AED 1,200 weekend away?",
+    "Plan the groceries under AED 400",
+    "AED 1,000 a month at 6% for 15 years",
+    "Layla: snacks up to AED 50 a month",
+    "We want to save 2,000 for the trip",
+    "Where did Layla's money go this month?",
+])
+def test_questions_rules_income_and_plans_are_not_payments(message):
+    assert not payments.is_payment(message)
+
+
+def _me(member_id: str) -> Me:
+    return Me(memberId=member_id, displayName="x", role="PARENT", ageBand="ADULT",
+              familyId="00000000-0000-0000-0000-00000000f001", familyName="f", currency="AED")
+
+
+@pytest.mark.parametrize("message, who, account, guessed", [
+    ("groceries 400", OMAR, VISA, True),                    # nothing said: the parent's own card
+    ("groceries 400", SARA, MASTERCARD, True),
+    ("groceries 400 cash", OMAR, CASH, False),
+    ("groceries 400 on the mastercard", OMAR, MASTERCARD, False),
+    ("taxi 40 on Sara's card", OMAR, MASTERCARD, False),
+    ("pharmacy 60 from my account", OMAR, ENBD, False),
+    ("fuel 150 on 7710", SARA, VISA, False),
+])
+def test_what_paid_for_it(message, who, account, guessed):
+    found, was_guess = payments.paid_from(message, [Account.model_validate(a) for a in ACCOUNTS], _me(who))
+    assert (str(found.id), was_guess) == (account, guessed)
+
+
+def test_with_the_ai_off_a_parent_records_groceries_and_gets_undo(fake_core):
+    as_parent(fake_core)
+    res = TestClient(app).post("/chat", json={"message": "I bought groceries with 400 aed"}, headers=AUTH).json()
+
+    assert fake_core.payments == [{"amount": "400", "description": "Groceries", "category": "GROCERIES",
+                                   "paidFromAccountId": VISA}]
+    assert res["reply"].startswith("Recorded: AED 400 for Groceries, paid from Omar's Visa ···7710, today.")
+    assert "Groceries this month:" in res["reply"]            # the core's budget line, not a sum of ours
+    assert "Tap Undo" in res["reply"]                           # the card was a guess, so it says how to change it
+    recorded = [s for s in res["steps"] if s["tool"] == "record_payment"]
+    assert recorded and recorded[0]["refs"] == ["22222222-2222-2222-2222-000000000001"]
+
+
+def test_a_named_card_is_not_called_a_guess(fake_core):
+    as_parent(fake_core, "Sara")
+    res = TestClient(app).post("/chat", json={"message": "taxi to the airport 85 dirhams cash"}, headers=AUTH).json()
+    assert fake_core.payments[0]["paidFromAccountId"] == CASH
+    assert "Undo" not in res["reply"]
+
+
+def test_a_child_saying_what_they_bought_still_logs_their_own_spending(fake_core):
+    TestClient(app).post("/chat", json={"message": "12 dirhams shawarma"}, headers=AUTH)
+    assert fake_core.payments == [] and len(fake_core.posted) == 1
+
+
+def test_no_accounts_yet_says_where_to_add_one(fake_core):
+    as_parent(fake_core)
+    fake_core.accounts = []
+    res = TestClient(app).post("/chat", json={"message": "groceries 400"}, headers=AUTH).json()
+    assert "Money, Accounts" in res["reply"] and fake_core.payments == []
+
+
+def test_claude_records_a_payment_with_the_tool_and_the_step_carries_undo(monkeypatch, fake_core):
+    as_parent(fake_core)
+    fake = ScriptedClaude(
+        [tool_use("t1", "record_payment", "I bought groceries with 400 aed")],
+        [text("Recorded AED 400 for groceries on Omar's Visa. Tap Undo if that's wrong.")],
+    )
+    llm_on(monkeypatch, fake)
+    res = TestClient(app).post("/chat", json={"message": "I bought groceries with 400 aed"}, headers=AUTH).json()
+
+    assert res["planned"] is True
+    assert len(fake_core.payments) == 1
+    step = res["steps"][0]
+    assert (step["tool"], step["changes"], step["refs"]) == ("record_payment", True,
+                                                             ["22222222-2222-2222-2222-000000000001"])
+
+
+def test_a_child_cannot_use_the_record_payment_tool(monkeypatch, fake_core):
+    fake = ScriptedClaude([tool_use("t1", "record_payment", "groceries 400")], [text("I can't do that.")])
+    llm_on(monkeypatch, fake)
+    TestClient(app).post("/chat", json={"message": "groceries 400"}, headers=AUTH)
+    assert fake_core.payments == []
