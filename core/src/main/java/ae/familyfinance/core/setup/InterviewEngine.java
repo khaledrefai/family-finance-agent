@@ -32,8 +32,16 @@ import java.util.UUID;
 public final class InterviewEngine {
 
     static final int MAX_KIDS = 6;
-    /** UAE school terms usually start about here (verify each year; the bill is marked as an estimate). */
-    static final List<MonthDay> TERM_STARTS = List.of(MonthDay.of(1, 5), MonthDay.of(4, 13), MonthDay.of(9, 1));
+    /**
+     * When UAE school terms start: the Ministry of Education's unified calendar for public and private schools,
+     * announced Feb 2026 for 2026-27 to 2028-29 (start of year, back after winter break, back after spring break).
+     * Schools can differ a little, so the bill stays an estimate. After 2029 the usual dates below are used.
+     */
+    static final List<LocalDate> TERM_DATES = List.of(
+            LocalDate.of(2026, 8, 31), LocalDate.of(2027, 1, 4), LocalDate.of(2027, 4, 12),
+            LocalDate.of(2027, 8, 30), LocalDate.of(2028, 1, 3), LocalDate.of(2028, 4, 3),
+            LocalDate.of(2028, 8, 28), LocalDate.of(2029, 1, 2), LocalDate.of(2029, 4, 2));
+    static final List<MonthDay> TERM_STARTS = List.of(MonthDay.of(1, 3), MonthDay.of(4, 5), MonthDay.of(8, 30));
     static final int YOUNGEST_LOGIN = 6;
 
     // ------------------------------------------------------------------ the answers
@@ -318,11 +326,11 @@ public final class InterviewEngine {
                 throw new ApiException(HttpStatus.BAD_REQUEST, "School fees are paid once a year or each term");
             }
             Money each = yearly.dividedRoundingUp(terms);
-            LocalDate next = terms == 3 ? nextTerm(today) : nextOf(today, MonthDay.of(9, 1));
+            LocalDate next = terms == 3 ? nextTerm(today) : nextYearStart(today);
             out.add(bill("School fees, " + who, CommitmentKind.SCHOOL_FEES, each,
                     terms == 3 ? Frequency.TERMLY : Frequency.YEARLY, next, List.of(), true, yearly,
                     "AED " + whole(yearly) + " a year" + (terms == 3 ? ", paid each term" : ", paid once")
-                            + ". The date is the usual term start: check it"));
+                            + ". The date is the official term start: check it with the school"));
         }
 
         monthly(out, a.carLoanMonthly(), "Car loan", CommitmentKind.LOAN, cur, today, false, "The car payment each month");
@@ -394,7 +402,14 @@ public final class InterviewEngine {
     }
 
     static LocalDate nextTerm(LocalDate today) {
-        return TERM_STARTS.stream().map(t -> nextOf(today, t)).min(LocalDate::compareTo).orElseThrow();
+        return TERM_DATES.stream().filter(d -> d.isAfter(today)).findFirst()
+                .orElseGet(() -> TERM_STARTS.stream().map(t -> nextOf(today, t)).min(LocalDate::compareTo).orElseThrow());
+    }
+
+    /** The next school year's first day, for fees paid once a year. */
+    static LocalDate nextYearStart(LocalDate today) {
+        return TERM_DATES.stream().filter(d -> d.getMonthValue() == 8 && d.isAfter(today)).findFirst()
+                .orElseGet(() -> nextOf(today, TERM_STARTS.get(2)));
     }
 
     static LocalDate nextOf(LocalDate today, MonthDay md) {

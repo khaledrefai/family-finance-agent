@@ -62,7 +62,7 @@ class InterviewEngineTest {
         assertThat(layla.name()).isEqualTo("School fees, Layla");
         assertThat(layla.frequency()).isEqualTo(Frequency.TERMLY);
         assertThat(layla.amount().minor()).isEqualTo(1_500_000);
-        assertThat(layla.nextDueOn()).isEqualTo(LocalDate.of(2027, 1, 5));
+        assertThat(layla.nextDueOn()).isEqualTo(LocalDate.of(2027, 1, 4));
         assertThat(layla.estimate()).isTrue();
         assertThat(d.bills()).extracting(BillDraft::name)
                 .containsExactly("Rent", "School fees, Layla", "School fees, Adam", "Car loan", "DEWA", "Phone and internet");
@@ -112,6 +112,14 @@ class InterviewEngineTest {
         Draft d = InterviewEngine.draft(a, "AED", TODAY, null, null, false);
         assertThat(d.incomes().get(0).planned().minor()).isEqualTo(750_000);
         assertThat(d.notes()).anyMatch(n -> n.contains("No regular bills"));
+    }
+
+    @Test
+    void school_fees_follow_the_official_term_dates() {
+        assertThat(InterviewEngine.nextTerm(LocalDate.of(2027, 1, 4))).isEqualTo(LocalDate.of(2027, 4, 12));
+        assertThat(InterviewEngine.nextTerm(LocalDate.of(2027, 5, 1))).isEqualTo(LocalDate.of(2027, 8, 30));
+        assertThat(InterviewEngine.nextYearStart(TODAY)).isEqualTo(LocalDate.of(2027, 8, 30));
+        assertThat(InterviewEngine.nextTerm(LocalDate.of(2030, 2, 1))).isEqualTo(LocalDate.of(2030, 4, 5));
     }
 
     @Test
