@@ -69,7 +69,7 @@ export default function FamilyPage() {
     <div className="stack">
       <Masthead title="Family" sub={`${me.familyName} · ${members.length || "…"} members`} />
 
-      <Link href="/parent/feedback" className="feedback-banner compact" style={{ textDecoration: "none", color: "inherit" }}>
+      <Link href={me.demo ? "/feedback" : "/parent/feedback"} className="feedback-banner compact" style={{ textDecoration: "none", color: "inherit" }}>
         <span className="feedback-dot" aria-hidden="true">★</span>
         <span><b>Tell us what you think</b> · 7 short questions, about two minutes</span>
         <span className="feedback-go" aria-hidden="true">›</span>

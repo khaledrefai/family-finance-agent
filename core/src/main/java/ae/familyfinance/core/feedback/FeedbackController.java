@@ -98,16 +98,23 @@ public class FeedbackController {
         return service.results();
     }
 
-    /** {@code what=interviews} (default) or {@code what=feedback}: every real family's rows, for a spreadsheet. */
+    /** {@code what=interviews} (default), {@code feedback} (real families' rows) or {@code demo} (demo testers). */
     @GetMapping(value = "/export.csv", produces = "text/csv")
     public ResponseEntity<String> export(@AuthenticationPrincipal Jwt jwt, HttpServletRequest http,
                                          @RequestParam(defaultValue = "interviews") String what) {
         admin(jwt, http);
-        boolean feedback = "feedback".equals(what);
-        String csv = feedback ? service.feedbackCsv() : service.interviewsCsv();
+        String name = switch (what) {
+            case "feedback" -> "feedback";
+            case "demo" -> "demo-testers";
+            default -> "interviews";
+        };
+        String csv = switch (name) {
+            case "feedback" -> service.feedbackCsv();
+            case "demo-testers" -> service.demoTestersCsv();
+            default -> service.interviewsCsv();
+        };
         return ResponseEntity.ok()
-                .header(HttpHeaders.CONTENT_DISPOSITION,
-                        "attachment; filename=\"" + (feedback ? "feedback" : "interviews") + ".csv\"")
+                .header(HttpHeaders.CONTENT_DISPOSITION, "attachment; filename=\"" + name + ".csv\"")
                 .contentType(new MediaType("text", "csv", java.nio.charset.StandardCharsets.UTF_8))
                 .body(csv);
     }

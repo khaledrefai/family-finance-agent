@@ -16,6 +16,11 @@ export interface InterviewAnswers {
   followUpOk: boolean;
 }
 
+export const EMPTY_ANSWERS: InterviewAnswers = {
+  trackToday: "", hardestPart: "", mostUseful: "", wouldPay: "" as InterviewAnswers["wouldPay"], maxMonthlyAed: -1,
+  worthPayingFor: "", recommend: -1, followUpOk: false,
+};
+
 export const TRACK_TODAY: [string, string][] = [
   ["BANK_APP", "My bank's app"],
   ["SPREADSHEET", "A spreadsheet"],
@@ -53,6 +58,13 @@ export const KID_LIKES: [string, string][] = [
   ["PRICES", "Finding prices"],
 ];
 
+export interface DemoTesterSummary {
+  interviews: number; wouldPay: Count[]; maxMonthlyAed: Count[]; payPlannedPriceOrMore: number;
+  payPlannedPriceOrMorePercent: number; medianMaxMonthlyAed: number | null; nps: number | null;
+  averageRecommend: number | null; trackToday: Count[]; mostUseful: Count[]; hardestParts: string[];
+  worthPayingFor: string[]; followUpOk: number;
+}
+
 export interface Count { key: string; n: number; percent: number }
 export interface FeedbackComment { at: string; role: "PARENT" | "CHILD"; rating: number; liked: string | null; comment: string; screen: string | null }
 export interface FeedbackResults {
@@ -62,6 +74,7 @@ export interface FeedbackResults {
   trackToday: Count[]; mostUseful: Count[]; hardestParts: string[]; worthPayingFor: string[]; followUpOk: number;
   parentRatings: number; parentAverage: number | null; kidRatings: number; kidAverage: number | null;
   kidLiked: Count[]; comments: FeedbackComment[];
+  demoTesters: DemoTesterSummary; // people who only tried the demo, from the public page /feedback
 }
 
 export const feedbackApi = {
@@ -69,9 +82,25 @@ export const feedbackApi = {
     call<void>("/api/feedback", { method: "POST", body: JSON.stringify({ rating, comment, screen, liked: liked ?? null }) }),
   interview: () => call<InterviewAnswers | undefined>("/api/feedback/interview"),
   answer: (a: InterviewAnswers) => call<InterviewAnswers>("/api/feedback/interview", { method: "PUT", body: JSON.stringify(a) }),
+  /** The public page: no account, so no token is sent (an old one in the browser must not get in the way). */
+  async demoTester(answers: InterviewAnswers, name: string, contact: string, website: string) {
+    let res: Response;
+    try {
+      res = await fetch("/api/public/feedback", {
+        method: "POST", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ answers, name, contact, website }),
+      });
+    } catch {
+      throw new Error("Can't connect right now. Check your internet and try again.");
+    }
+    if (!res.ok) {
+      const body = await res.json().catch(() => ({}));
+      throw new Error(typeof body.detail === "string" && res.status < 500 ? body.detail : "Something went wrong on our side. Try again in a moment.");
+    }
+  },
   results: () => call<FeedbackResults>("/api/feedback/results"),
   /** Downloads a CSV with the login token (a plain link would not send it). */
-  async download(what: "interviews" | "feedback") {
+  async download(what: "interviews" | "feedback" | "demo") {
     const token = getToken();
     const res = await fetch(`/api/feedback/export.csv?what=${what}`, { headers: token ? { Authorization: `Bearer ${token}` } : {} });
     if (!res.ok) throw new Error("The download didn't work. Try again in a moment.");
