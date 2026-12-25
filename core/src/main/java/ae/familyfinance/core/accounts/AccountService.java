@@ -175,9 +175,9 @@ public class AccountService {
                         to == null ? null : to.id())
                 .update();
         Snapshot s = facts.load(me.familyId());
-        AccountFact card = to != null ? to : from.isCard() ? from : null;
+        CardBill cardBill = to != null ? bill(s, to) : from.isCard() ? bill(s, from, billWith(s, from, date)) : null;
         return new PaymentView(id, date, description, in.merchant(), category, MoneyView.of(amount), from.id(),
-                from.label(), to == null ? null : to.id(), card == null ? null : bill(s, card));
+                from.label(), to == null ? null : to.id(), cardBill);
     }
 
     @Transactional(readOnly = true)
@@ -198,7 +198,7 @@ public class AccountService {
         if (!a.isCard()) {
             return null;
         }
-        Bill now = s.bills().get(a.id());
+        Bill now = nextBill(s, a);
         Bill with = CardBillEngine.withPurchase(s.card(a), s.cardLines().getOrDefault(a.id(), List.of()), s.today(), amountMinor);
         Projection free = s.engine().freeOn(with.dueOn(), a.id());
         boolean fits = with.bill().compareTo(free.free()) <= 0;
@@ -239,7 +239,21 @@ public class AccountService {
     }
 
     private CardBill bill(Snapshot s, AccountFact card) {
-        Bill b = s.bills().get(card.id());
+        return bill(s, card, s.bills().get(card.id()));
+    }
+
+    /** The coming statement's bill, even while a closed one still waits to be paid. */
+    private static Bill nextBill(Snapshot s, AccountFact card) {
+        return CardBillEngine.forecast(s.card(card), s.cardLines().getOrDefault(card.id(), List.of()), s.today());
+    }
+
+    /** The bill that a purchase on {@code date} is part of. */
+    private static Bill billWith(Snapshot s, AccountFact card, LocalDate date) {
+        Bill toPay = s.bills().get(card.id());
+        return date.isAfter(toPay.statementOn()) ? nextBill(s, card) : toPay;
+    }
+
+    private static CardBill bill(Snapshot s, AccountFact card, Bill b) {
         Projection free = s.engine().freeOn(b.dueOn(), card.id());
         boolean ok = b.bill().compareTo(free.free()) <= 0;
         return new CardBill(b.statementOn(), b.dueOn(), MoneyView.of(b.bill()), MoneyView.of(free.free()), ok,

@@ -240,8 +240,9 @@ public final class CashflowEngine {
     /**
      * Money expected to be free on {@code date}: what the family can use today, plus pay that arrives by then
      * (less the month's reserves and savings, set aside on pay day), minus bills, reserve gaps, other card bills
-     * and the everyday budget for those days. {@code excludeCard} leaves that card's own bill out, so the card
-     * check can compare the bill against what is free to pay it.
+     * and the everyday budget for those days. {@code excludeCard} leaves out that card's own bill due on
+     * {@code date}, so the card check can compare the bill against what is free to pay it. An earlier bill on the
+     * same card still counts.
      */
     public Projection freeOn(LocalDate date, UUID excludeCard) {
         LocalDate today = f.today();
@@ -281,7 +282,8 @@ public final class CashflowEngine {
         }
         Money cards = zero();
         for (CardDue c : f.cardBills()) {
-            if (!Objects.equals(c.accountId(), excludeCard) && c.dueOn().isAfter(today) && !c.dueOn().isAfter(date)) {
+            boolean ownBill = Objects.equals(c.accountId(), excludeCard) && c.dueOn().equals(date);
+            if (!ownBill && c.dueOn().isAfter(today) && !c.dueOn().isAfter(date)) {
                 cards = cards.plus(money(c.amountMinor()));
             }
         }
