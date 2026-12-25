@@ -11,7 +11,7 @@ import { Loading } from "../../ui";
 import { useSession } from "../../use-session";
 import { BuddySays, Camel, CamelSearching } from "../kid-ui";
 
-// Kid Ask: tell the agent what I bought, find the best price for something I want and ask a parent for it,
+// Kid Chat (route /child/ask): tell the agent what I bought, find the best price for something I want and ask a parent for it,
 // or ask for something directly. Nobody pastes links: the kid says what it is and the app searches the shops
 // (the core's price comparison). Picking an offer sends a request with the core's price, not a typed one.
 // While a request is on its way the buttons wait, and the answer shows right under the button that was pressed,
@@ -38,7 +38,7 @@ export default function ChildAsk() {
   const [mode, setMode] = useState<"bought" | "want">("bought");
   const [own, setOwn] = useState(false);
   const [thought, setThought] = useState<"need" | "want" | null>(null);
-  // Home's "Tell me in Ask" opens on what I bought; ?do=want opens on what I want
+  // Home's "Tell me in Chat" opens on what I bought; ?do=want opens on what I want
   useEffect(() => {
     if (new URLSearchParams(window.location.search).get("do") === "want") setMode("want");
   }, []);
@@ -142,7 +142,7 @@ export default function ChildAsk() {
   return (
     <div className={`stack${young ? " young" : ""}`}>
       <header className="kid-head">
-        <h1>Ask</h1>
+        <h1>Chat</h1>
       </header>
       <div className="kid-choice" role="group" aria-label="What do you want to tell me?">
         <button type="button" className={mode === "bought" ? "on" : undefined} aria-pressed={mode === "bought"} onClick={() => setMode("bought")}>

@@ -8,6 +8,7 @@ import ae.familyfinance.core.money.Money;
 import ae.familyfinance.core.money.MoneyView;
 import ae.familyfinance.core.plan.Amounts;
 import ae.familyfinance.core.plan.MoneyFacts;
+import ae.familyfinance.core.plan.PlanService;
 import ae.familyfinance.core.plan.MoneyFacts.Snapshot;
 import ae.familyfinance.core.plan.Tier;
 import ae.familyfinance.core.setup.StarterBudgetEngine.Buffer;
@@ -80,12 +81,14 @@ public class SetupService {
     private final MoneyFacts facts;
     private final PasswordEncoder passwords;
     private final Clock clock;
+    private final PlanService plan;
 
-    public SetupService(JdbcClient db, MoneyFacts facts, PasswordEncoder passwords, Clock clock) {
+    public SetupService(JdbcClient db, MoneyFacts facts, PasswordEncoder passwords, Clock clock, PlanService plan) {
         this.db = db;
         this.facts = facts;
         this.passwords = passwords;
         this.clock = clock;
+        this.plan = plan;
     }
 
     // ------------------------------------------------------------------ sign up
@@ -285,6 +288,8 @@ public class SetupService {
         if (count("SELECT count(*) FROM budget WHERE family_id = ?", me.familyId()) == 0) {
             throw new ApiException(HttpStatus.BAD_REQUEST, "Type an amount for at least one budget, groceries for example, before you go on");
         }
+        // Budgets changed after the buckets were confirmed: Everyday is fitted to them
+        plan.refitBuckets(me);
     }
 
     // ------------------------------------------------------------------ first goal

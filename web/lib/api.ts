@@ -128,6 +128,7 @@ export interface AgentStep {
   result: string;
   ok: boolean;
   changes: boolean; // saved a draft or logged something; a draft still needs a parent's tap
+  refs?: string[]; // payments this step recorded, which the parent can undo
 }
 
 export interface ChatReply {

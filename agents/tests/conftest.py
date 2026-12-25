@@ -6,6 +6,7 @@ from pathlib import Path
 import httpx
 import pytest
 
+from app.bookkeeper import today_in_uae
 from app.core_client import CoreClient
 from app.main import app, core_for_caller
 
@@ -18,6 +19,21 @@ MEMBERS = [
     {"id": "00000000-0000-0000-0000-0000000000a2", "displayName": "Omar", "role": "PARENT", "ageBand": "ADULT"},
     {"id": LAYLA, "displayName": "Layla", "role": "CHILD", "ageBand": "TEEN_13_17"},
     {"id": ADAM, "displayName": "Adam", "role": "CHILD", "ageBand": "CHILD_6_9"},
+]
+
+
+SARA, OMAR = "00000000-0000-0000-0000-0000000000a1", "00000000-0000-0000-0000-0000000000a2"
+ACCOUNTS = [
+    {"id": "00000000-0000-0000-0000-0000000000e1", "kind": "BANK", "label": "ENBD current", "last4": "4821",
+     "ownerId": OMAR, "ownerName": "Omar"},
+    {"id": "00000000-0000-0000-0000-0000000000e2", "kind": "BANK", "label": "ADCB savings", "last4": "1093",
+     "ownerId": SARA, "ownerName": "Sara"},
+    {"id": "00000000-0000-0000-0000-0000000000e3", "kind": "CREDIT_CARD", "label": "Omar's Visa", "last4": "7710",
+     "ownerId": OMAR, "ownerName": "Omar"},
+    {"id": "00000000-0000-0000-0000-0000000000e4", "kind": "CREDIT_CARD", "label": "Sara's Mastercard",
+     "last4": "3356", "ownerId": SARA, "ownerName": "Sara"},
+    {"id": "00000000-0000-0000-0000-0000000000e5", "kind": "CASH", "label": "Cash at home", "last4": None,
+     "ownerId": None, "ownerName": None},
 ]
 
 
@@ -63,6 +79,8 @@ class FakeCore:
         self.proposal_headers: list[str] = []
         self.refuse_titles: set[str] = set()   # titles the core answers 400 to
         self.budgets = load("budgets.json")
+        self.payments: list[dict] = []     # payments posted to /api/payments
+        self.accounts = [dict(a) for a in ACCOUNTS]
 
     def handler(self, request: httpx.Request) -> httpx.Response:
         path = request.url.path
@@ -73,6 +91,21 @@ class FakeCore:
                                              "familyName": "The Haddad Family (demo)", "currency": "AED"})
         if path == "/api/family/members":
             return httpx.Response(200, json=MEMBERS)
+        if path == "/api/accounts" and request.method == "GET":
+            if self.who["role"] != "PARENT":
+                return httpx.Response(403, json={"detail": "Only a parent can see the family's accounts"})
+            return httpx.Response(200, json=self.accounts)
+        if path == "/api/payments" and request.method == "POST":
+            body = json.loads(request.content)
+            self.payments.append(body)
+            account = next(a for a in self.accounts if a["id"] == body["paidFromAccountId"])
+            amount = body["amount"]
+            return httpx.Response(201, json={
+                "id": "22222222-2222-2222-2222-%012d" % len(self.payments),
+                "occurredOn": body.get("occurredOn") or today_in_uae().isoformat(), "description": body["description"],
+                "merchant": body.get("merchant"), "category": body["category"],
+                "amount": {"minor": int(float(amount) * 100), "currency": "AED", "text": f"AED {amount}"},
+                "paidFromAccountId": account["id"], "paidFrom": account["label"]})
         if path == "/api/spend" and request.method == "POST":
             body = json.loads(request.content)
             self.posted.append(body)

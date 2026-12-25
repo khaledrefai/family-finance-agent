@@ -32,7 +32,7 @@ from typing import TypedDict
 from langchain_core.runnables import RunnableConfig
 from langgraph.graph import END, START, StateGraph
 
-from . import bookkeeper, calculator, documents, gatekeeper, meals, outings, planner, rules, shopper
+from . import bookkeeper, calculator, documents, gatekeeper, meals, outings, payments, planner, rules, shopper
 from .spend_parser import PARENT_SAID, looks_like_spend
 
 
@@ -49,6 +49,7 @@ class ChatState(TypedDict, total=False):
     role: str          # PARENT or CHILD, from the core API's /api/me
     agent: Agent
     reply: str
+    refs: list[str]    # payments the Bookkeeper recorded, so the app can offer Undo
 
 
 # Checked in order; first match wins. Gatekeeper is the default because "can I buy / have money"
@@ -91,12 +92,20 @@ def is_spend_log(state: ChatState) -> bool:
             and not calculator.is_calculator_question(text))
 
 
+def is_parent_payment(state: ChatState) -> bool:
+    """A parent saying what they paid: "I bought groceries with 400 aed". Saved as a payment, not a question."""
+    text = state.get("message", "")
+    return state.get("role") == "PARENT" and payments.is_payment(text) and not rules.is_rule_text(text.lower())
+
+
 def route_message(state: ChatState) -> ChatState:
     text = state.get("message", "").lower()
     if bookkeeper.is_spend_question(text) or is_spend_log(state):
         return {"agent": Agent.BOOKKEEPER}
     if state.get("role") == "PARENT" and rules.is_rule_text(text):
         return {"agent": Agent.GATEKEEPER}
+    if is_parent_payment(state):
+        return {"agent": Agent.BOOKKEEPER}
     if gatekeeper.amount_in(text) and _ASKING.search(text) or "afford" in text:
         return {"agent": Agent.GATEKEEPER}
     if meals.is_meals_question(text) or outings.is_outings_question(text) or calculator.is_calculator_question(text):
@@ -124,6 +133,9 @@ def bookkeeper_node(state: ChatState, config: RunnableConfig) -> ChatState:
     ctx = config.get("configurable", {})
     core, me = ctx.get("core"), ctx.get("me")
     message = state.get("message", "")
+    if core is not None and me is not None and is_parent_payment(state):
+        done = bookkeeper.record_payment(core, me, message)
+        return {"reply": done.reply, "refs": [str(p.id) for p in done.payments]}
     if core is not None and me is not None and (bookkeeper.is_spend_question(message) or is_spend_log(state)):
         return {"reply": bookkeeper.handle(core, me, message)}
     if core is not None and me is not None and me.role.value == "PARENT" and _FINDINGS.search(message):

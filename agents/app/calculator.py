@@ -1,4 +1,4 @@
-"""Planner agent: the long-term savings calculator in Ask ("what if we put AED 1,000 a month at 6% for 15 years?").
+"""Planner agent: the long-term savings calculator in Chat ("what if we put AED 1,000 a month at 6% for 15 years?").
 
 This step only reads the parent's words into a typed ask: the amount a month, what is saved already, the yearly
 rate, how many years, and which family goal they mean. The core works out every figure

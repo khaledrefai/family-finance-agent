@@ -427,6 +427,8 @@ export const core = {
     call<Account>(`/api/accounts/${accountId}/balance`, { method: "POST", body: JSON.stringify({ balance }) }),
   pay: (body: { amount: string; description?: string; merchant?: string; category: string; paidFromAccountId: string; occurredOn?: string }) =>
     call<{ id: string; paidFrom: string; amount: MoneyView }>("/api/payments", { method: "POST", body: JSON.stringify(body) }),
+  // Takes back a payment a parent typed in (Add spending, or told in Chat)
+  undoPayment: (id: string) => call<void>(`/api/payments/${id}`, { method: "DELETE" }),
 };
 
 // ---------------------------------------------------------------- one hook per screen's data

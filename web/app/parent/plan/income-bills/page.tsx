@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useState } from "react";
 import { api, MemberView } from "@/lib/api";
-import { day } from "@/lib/live";
+import { Buckets, core, day } from "@/lib/live";
 import { changeApi, CommitmentView, IncomeView, setupApi, typed } from "@/lib/setup";
 import { BillAddForm, HOW_OFTEN, IncomeAddForm, RemoveButton, today } from "../../../plan-forms";
 import { Back, Loading, Masthead, TRUST } from "../../../ui";
@@ -11,6 +11,7 @@ import { useSession } from "../../../use-session";
 // Income and big bills after setup: change a pay rise, a new rent, a loan paid off. Each change is a parent's tap
 // (PUT and DELETE on /api/plan/income and /api/plan/commitments); the plan, budgets room and buckets re-run from it.
 // Drafts the accountant made from a statement or a chat are confirmed elsewhere, so only live ones are listed here.
+// After each change the core fits the confirmed money buckets to the new numbers; the note says which buckets moved.
 export default function IncomeBillsPage() {
   const { me } = useSession("PARENT");
   const [incomes, setIncomes] = useState<IncomeView[] | null>(null);
@@ -19,6 +20,7 @@ export default function IncomeBillsPage() {
   const [editing, setEditing] = useState<string | null>(null);
   const [note, setNote] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [split, setSplit] = useState<Buckets | null>(null);
 
   const load = useCallback(async () => {
     try {
@@ -32,6 +34,7 @@ export default function IncomeBillsPage() {
   useEffect(() => {
     if (!me) return;
     load();
+    core.buckets().then(setSplit).catch(() => {});
     api.members().then((m) => setParents(m.filter((x) => x.role === "PARENT"))).catch(() => {});
   }, [me, load]);
 
@@ -41,6 +44,24 @@ export default function IncomeBillsPage() {
     setEditing(null);
     setNote(text);
     await load();
+    // What the change did to the money buckets, in the core's own amounts (no sums here)
+    try {
+      const after = await core.buckets();
+      if (split && after.status === "ACTIVE") {
+        const moved = after.buckets.flatMap((b) => {
+          const was = split.buckets.find((x) => x.kind === b.kind);
+          return was && was.amount.minor !== b.amount.minor ? [`${b.label} ${b.amount.text} (was ${was.amount.text})`] : [];
+        });
+        if (moved.length) setNote(`${text} The money buckets now give ${moved.join(", ")}.`);
+      }
+      setSplit(after);
+    } catch {
+      /* the note stays as it is */
+    }
+  };
+  const billAdded = (b: CommitmentView) => {
+    const first = new Date(b.nextDueOn) > endOfMonth() ? ` First payment on ${day(b.nextDueOn)}, so this month's free money stays the same.` : "";
+    return done(`${b.name} is added.${first}`);
   };
   const remove = (what: string, f: () => Promise<void>) => async () => {
     setError(null);
@@ -99,13 +120,18 @@ export default function IncomeBillsPage() {
           ))}
         </section>
       )}
-      <BillAddForm onAdded={() => done("The bill is added.")} />
+      <BillAddForm onAdded={billAdded} />
 
       {note && <p role="status" className="muted">{note}</p>}
       {error && <p className="error" role="alert">{error}</p>}
-      <p className="trust">{TRUST} After a change, check the budgets and the money buckets still fit.</p>
+      <p className="trust">{TRUST} After a change, the money buckets are fitted to the new bills. Fun gives way first.</p>
     </div>
   );
+}
+
+function endOfMonth() {
+  const now = new Date();
+  return new Date(now.getFullYear(), now.getMonth() + 1, 0, 23, 59);
 }
 
 function IncomeEdit({ income, onSaved, onCancel, onRemove }: {

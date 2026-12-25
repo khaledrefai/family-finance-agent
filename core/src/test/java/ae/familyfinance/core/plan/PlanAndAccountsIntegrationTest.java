@@ -18,6 +18,7 @@ import java.time.ZoneId;
 import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
@@ -159,6 +160,18 @@ class PlanAndAccountsIntegrationTest extends PostgresIntegrationTest {
         assertThat(transfer.get("category").asText()).isEqualTo("CARD_PAYMENT");
         jdbc.update("DELETE FROM ledger_transaction WHERE id IN (?::uuid, ?::uuid)", paid.get("id").asText(),
                 transfer.get("id").asText());
+    }
+
+    @Test
+    void a_parent_can_undo_a_typed_payment_but_a_child_cannot() throws Exception {
+        String sara = login("sara");
+        String id = read(postJson("/api/payments", sara, """
+                {"amount":"400","description":"Groceries","category":"GROCERIES","paidFromAccountId":"%s"}""".formatted(VISA))
+                .andExpect(status().isCreated())).get("id").asText();
+        mvc.perform(delete("/api/payments/" + id).header("Authorization", login("layla"))).andExpect(status().isForbidden());
+        mvc.perform(delete("/api/payments/" + id).header("Authorization", sara)).andExpect(status().isNoContent());
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM ledger_transaction WHERE id = ?::uuid", Integer.class, id)).isZero();
+        mvc.perform(delete("/api/payments/" + id).header("Authorization", sara)).andExpect(status().isNotFound());
     }
 
     @Test

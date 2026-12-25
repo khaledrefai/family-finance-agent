@@ -157,7 +157,7 @@ export default function AddSpendingPage() {
       </form>
 
       <p className="turn-agent" style={{ fontSize: 14 }}>
-        Faster: tell <Link href="/parent/ask">Ask</Link> in your own words, like "taxi to the airport 85 dirhams" or "hotel in Ras Al Khaimah 1,450 for the weekend".
+        Faster: tell <Link href="/parent/ask">Chat</Link> in your own words, like "taxi to the airport 85 dirhams" or "hotel in Ras Al Khaimah 1,450 for the weekend".
       </p>
     </div>
   );

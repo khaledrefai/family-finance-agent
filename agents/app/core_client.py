@@ -539,6 +539,36 @@ class BudgetMonth(BaseModel):
     alerts: list[BudgetLine] = []
 
 
+class Account(BaseModel):
+    """A bank account, card or cash a parent typed in (Money > Accounts)."""
+    id: UUID
+    kind: str            # BANK, CREDIT_CARD or CASH
+    label: str           # "Omar's Visa"
+    last4: str | None = None
+    ownerId: UUID | None = None
+    ownerName: str | None = None
+
+
+class NewPayment(BaseModel):
+    """A payment a parent said in words. The amount stays as they typed it; the core turns it into fils."""
+    amount: str
+    description: str
+    merchant: str | None = None
+    category: str        # one of the core's payment categories (GROCERIES, EATING_OUT, ...)
+    paidFromAccountId: UUID
+    occurredOn: date | None = None
+
+
+class Payment(BaseModel):
+    id: UUID
+    occurredOn: date
+    description: str
+    merchant: str | None = None
+    category: str
+    amount: MoneyView
+    paidFrom: str
+
+
 class NewProposal(BaseModel):
     """One suggestion from the weekly money check. NOTE: something to know. BUDGET: a budget to slow down or change
     (the parent changes it in Budgets). NUDGE: a short message to a child, sent only when a parent approves it."""
@@ -762,6 +792,14 @@ class CoreClient:
 
     def members(self) -> list[Member]:
         return [Member.model_validate(m) for m in self._get("/api/family/members")]
+
+    def accounts(self) -> list[Account]:
+        return [Account.model_validate(a) for a in self._get("/api/accounts")]
+
+    def pay(self, payment: NewPayment) -> Payment:
+        resp = self._http.post("/api/payments", json=payment.model_dump(exclude_none=True, mode="json"))
+        _raise_for_core(resp)
+        return Payment.model_validate(resp.json())
 
     def log_spend(self, spend: LogSpend) -> LogResult:
         resp = self._http.post("/api/spend", json=spend.model_dump(exclude_none=True, mode="json"))
