@@ -780,8 +780,19 @@ public class PlanService {
         for (int k = 0; k < monthly.length; k++) {
             monthly[k] = e.savingFor(s.goals().get(k).id())[0];
         }
-        return new Needs(e.plannedIncome(), e.commitmentsDue(), c.commitments().lines(), e.everyday(),
-                c.everyday().lines(), e.saving(0), s.goals(), monthly);
+        if (isDemo(s.familyId())) {
+            // The seeded demo family keeps its numbers: this calendar month's bills, reserve gaps included
+            return new Needs(e.plannedIncome(), e.commitmentsDue(), c.commitments().lines(), e.everyday(),
+                    c.everyday().lines(), e.saving(0), s.goals(), monthly);
+        }
+        // A real family: a usual month's bills (a first plan often starts in a month's last days), and a payment that
+        // comes before its reserve is full is told plainly, to be paid from money already held, not from this split
+        return new Needs(e.plannedIncome(), e.usualCommitments(), e.usualCommitmentLines(), e.everyday(),
+                c.everyday().lines(), e.saving(0), s.goals(), monthly, e.shortPayments());
+    }
+
+    private boolean isDemo(UUID family) {
+        return db.sql("SELECT is_demo FROM family WHERE id = ?").param(family).query(Boolean.class).optional().orElse(false);
     }
 
     // ------------------------------------------------------------------ helpers

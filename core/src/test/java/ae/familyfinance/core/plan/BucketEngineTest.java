@@ -112,7 +112,7 @@ class BucketEngineTest {
         List<Share> s = List.of(new Share(BucketKind.COMMITMENTS, 200, null), new Share(BucketKind.EVERYDAY, 1000, null),
                 new Share(BucketKind.FUN, 8800, null));
         List<String> w = BucketEngine.view(null, null, "PARENT", "December", s, n).warnings();
-        assertThat(w.get(0)).isEqualTo("This split doesn't cover the basics. Bills due this month and the budgets need "
+        assertThat(w.get(0)).isEqualTo("This split doesn't cover the basics. This month's bills and the budgets need "
                 + "AED 4,973.67, and it gives them AED 4,140.");
         assertThat(w).contains("Your budgets and pocket money come to AED 4,506.67 a month, but this split gives everyday "
                 + "spending AED 3,450, AED 1,056.67 too little.");
