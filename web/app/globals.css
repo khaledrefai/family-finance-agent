@@ -607,7 +607,7 @@ body:has(.kid-app .young) { --kid-a: #b54d08; --kid-a-wash: #ffe6d1; }
 .flag { position: absolute; right: -16px; bottom: 0; }
 
 .kid-app .tabbar { background: var(--kid-card); border-top: 2px solid var(--kid-line); backdrop-filter: none; -webkit-backdrop-filter: none; }
-.kid-app .tab { font-size: 13px; font-weight: 600; border-radius: 16px; min-width: 84px; padding: 4px 10px; }
+.kid-app .tab { font-size: 13px; font-weight: 600; border-radius: 16px; min-width: 72px; padding: 4px 8px; }
 .kid-app .tab svg { width: 28px; height: 28px; padding: 0; background: none !important; }
 .kid-app .tab[aria-current="page"] { background: var(--kid-a-wash); color: var(--ink); }
 
@@ -878,3 +878,39 @@ textarea { resize: vertical; min-height: 84px; line-height: 1.4; }
 .feedback-banner.kid { grid-template-columns: auto 1fr auto; align-items: center; }
 .feedback-go { font-size: 28px; line-height: 1; color: var(--ink-soft); }
 a.feedback-banner:hover { border-color: #b07a00; }
+
+/* Kids' money lessons (Learn tab) and the lesson pieces on Home and Ask */
+.kid-app .btn { border-radius: 16px; border: 2px solid var(--kid-line); background: var(--kid-a); color: var(--kid-on-a); font-weight: 700; box-shadow: 0 3px 0 var(--kid-line); font-family: var(--font-kid), var(--font-readex), system-ui, sans-serif; }
+.learn-hero { display: flex; align-items: center; gap: 14px; background: var(--kid-a-wash) !important; }
+.lesson-dots, .lesson-steps { display: flex; gap: 6px; }
+.lesson-dots span, .lesson-steps span { flex: 1; height: 12px; border-radius: 99px; border: 2px solid var(--kid-line); background: var(--kid-card); }
+.lesson-dots span.on, .lesson-steps span.on { background: var(--kid-mint); }
+.lesson-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 10px; }
+.kid-app button.lesson-row {
+  width: 100%; display: flex; align-items: center; gap: 12px; padding: 10px 14px; text-align: left;
+  background: var(--kid-card); color: var(--ink); border-radius: 22px; font-weight: 500;
+}
+.kid-app button.lesson-row:hover { background: var(--kid-a-wash); }
+.kid-app button.lesson-row.next { border-width: 3px; background: var(--kid-a-wash); }
+.lesson-row-text { flex: 1; display: grid; gap: 2px; }
+.lesson-row-title { font: 700 1.125rem/1.2 var(--font-kid), sans-serif; }
+.done-mark { display: inline-grid; place-items: center; width: 30px; height: 30px; border-radius: 99px; background: var(--kid-mint); border: 2px solid var(--kid-line); color: #1a2340; font-weight: 700; }
+.lesson-card { display: grid; gap: 14px; }
+.lesson-top { display: flex; align-items: center; gap: 12px; }
+.lesson-text { font-size: 1.25rem; line-height: 1.45; margin: 0; min-height: 3.6em; }
+.young .lesson-text { font-size: 1.4rem; }
+.lesson-choices { display: grid; gap: 10px; }
+.kid-app button.lesson-choice { text-align: left; padding: 14px 16px; font-size: 1.0625rem; }
+.kid-app button.lesson-choice.right { background: color-mix(in srgb, var(--kid-mint) 35%, var(--kid-card)); }
+.kid-app button.lesson-choice.wrong { background: color-mix(in srgb, var(--kid-pink) 35%, var(--kid-card)); }
+.kid-app button.lesson-choice:disabled { opacity: 1; }
+.star-win { display: flex; align-items: center; gap: 6px; font: 700 1.125rem/1.2 var(--font-kid), sans-serif; margin: 0; }
+.try-it { display: grid; gap: 10px; }
+.think-card { display: grid; gap: 10px; }
+.think-weeks { display: flex; align-items: center; gap: 12px; }
+.think-weeks b { font: 700 2.25rem/1 var(--font-kid), sans-serif; }
+.week-coins { display: flex; flex-wrap: wrap; gap: 4px; }
+.week-coins span { width: 18px; height: 18px; border-radius: 99px; background: var(--kid-sun); border: 2px solid var(--kid-line); }
+.week-coins span.saved { background: var(--kid-mint); }
+.kid-choice.small button { padding: 10px 12px; font-size: 1rem; }
+.lesson-today { display: flex; align-items: center; gap: 12px; text-decoration: none; color: inherit; }

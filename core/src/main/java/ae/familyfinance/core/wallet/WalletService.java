@@ -109,6 +109,14 @@ public class WalletService {
         return new Cover(jar.orElse(null), fromJar, fromWallet, wallet, amountMinor > 0 && wallet >= fromWallet);
     }
 
+    /** A child's weekly pocket money from their pocket money budget (0 if none is set), to say "N weeks of pocket money". */
+    public long weeklyPocketMinor(UUID family, UUID child) {
+        return db.sql("""
+                SELECT COALESCE(SUM(CASE WHEN period = 'WEEKLY' THEN limit_minor ELSE limit_minor * 12 / 52 END), 0)
+                FROM budget WHERE family_id = ? AND member_id = ? AND category = 'POCKET_MONEY'
+                """).params(family, child).query(Long.class).single();
+    }
+
     /** What paying for a request did: the wallet after, and the goal it reached (null if none). */
     public record Paid(Money walletAfter, Money fromJar, String goalReached) {
     }

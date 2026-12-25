@@ -91,6 +91,10 @@ class PlanAndAccountsIntegrationTest extends PostgresIntegrationTest {
         assertThat(a.get("kid").get("name").asText()).isEqualTo("Layla");
         assertThat(a.get("needsParent").asBoolean()).isTrue();          // over the AED 50 approval limit
         assertThat(a.get("facts").toString()).doesNotContain("Free until");
+        // The price in weeks of her own pocket money (AED 100 a week), worked out by the core
+        assertThat(a.get("kid").get("pocketWeekly").get("text").asText()).isEqualTo("AED 100");
+        assertThat(a.get("kid").get("weeksOfPocket").asInt()).isEqualTo(3);
+        assertThat(a.get("facts").toString()).contains("That is about 3 weeks of your pocket money");
     }
 
     @Test

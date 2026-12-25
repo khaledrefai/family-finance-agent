@@ -9,12 +9,15 @@ import { mealsApi, SavedWeek } from "@/lib/meals";
 import { outingsApi, SavedPlan } from "@/lib/outings";
 import { kids } from "@/lib/sample";
 import { KidMonth, summaryApi } from "@/lib/summary";
+import { Lessons, lessonsApi } from "@/lib/lessons";
 import { Chit } from "../chit";
 import { NotifyCard } from "../live-ui";
 import { Loading, StackBar } from "../ui";
 import { useSession } from "../use-session";
-import { artFor, Avatar, BuddySays, Camel, GoalArt, GoalJar, SmallStar } from "./kid-ui";
+import { artFor, Avatar, BuddySays, Camel, GoalArt, GoalJar, LessonArt, SmallStar } from "./kid-ui";
 
+// Kid Home, in the order a kid needs it: my goal jar and my wallet first, then today's money lesson, the camel's
+// nudge and my requests; the family's plans and the feedback card come after.
 // Kid Home: my goal jar, my demo wallet, my requests (a parent's answer lands here), the camel's nudge,
 // the family's next outings and this week's dinners (once a parent saves a plan: never the prices), and where my
 // pocket money went.
@@ -33,6 +36,10 @@ export default function ChildHome() {
   // My goal and stars from my month (live: a yes that pays from my goal jar reaches the goal), and where my
   // pocket money went from the spend engine, the same numbers my parents see
   const [pocket, setPocket] = useState<PocketSummary | null>(null);
+  const [lessons, setLessons] = useState<Lessons | null>(null);
+  useEffect(() => {
+    if (me) lessonsApi.mine().then(setLessons).catch(() => {});
+  }, [me]);
   const loadMonth = useCallback(() => {
     summaryApi.kid().then(setMonth).catch(() => {});
     call<PocketSummary>("/api/spend/summary").then(setPocket).catch(() => {});
@@ -111,16 +118,6 @@ export default function ChildHome() {
 
       <CamelWelcome memberId={me.memberId} young={young} />
 
-      <Link href="/child/feedback" className="feedback-banner kid" style={{ textDecoration: "none", color: "inherit" }}>
-        <Camel size={young ? 60 : 52} />
-        <div>
-          <p className="card-title" style={{ margin: 0 }}>Tell the camel what you think!</p>
-          <p style={{ margin: "4px 0 0" }}>Three faces and one question. That&apos;s it!</p>
-        </div>
-        <span className="feedback-go" aria-hidden="true">›</span>
-      </Link>
-
-
       {goal && (
         <section className="card goal-card">
           <GoalJar percent={goal.percent} size={young ? 150 : 128} />
@@ -139,16 +136,6 @@ export default function ChildHome() {
         </section>
       )}
 
-
-      <Link href="/child/month" className="card month-link">
-        <Camel size={young ? 64 : 56} />
-        <span style={{ flex: 1 }}>
-          <span className="card-title" style={{ display: "block" }}>My {THIS_MONTH} with the camel</span>
-          <span className="muted">My goal, my stars and how my month went</span>
-        </span>
-        <span aria-hidden="true">›</span>
-      </Link>
-
       {(wallet || kid) && (
         <section className={`card wallet${changed ? " changed" : ""}`} aria-live="polite">
           <Camel size={young ? 84 : 72} />
@@ -160,6 +147,81 @@ export default function ChildHome() {
           <span className="demo-tag">DEMO MONEY</span>
         </section>
       )}
+
+      {lessons && (
+        lessons.nextKey ? (
+          <Link href={`/child/learn?lesson=${lessons.nextKey}`} className="card lesson-today">
+            <LessonArt art={lessons.lessons.find((l) => l.key === lessons.nextKey)?.art ?? "jar"} size={young ? 64 : 56} />
+            <span style={{ flex: 1, display: "grid", gap: 2 }}>
+              <span className="label" style={{ margin: 0 }}>Today&apos;s money lesson</span>
+              <span className="card-title">{lessons.lessons.find((l) => l.key === lessons.nextKey)?.title}</span>
+              <span className="muted">{lessons.done} of {lessons.total} done · win <SmallStar size={14} /> {lessons.lessons[0]?.stars ?? 2} stars</span>
+            </span>
+            <span aria-hidden="true">›</span>
+          </Link>
+        ) : (
+          <Link href="/child/learn" className="card lesson-today">
+            <LessonArt art="heart" size={young ? 64 : 56} />
+            <span style={{ flex: 1 }}>
+              <span className="card-title" style={{ display: "block" }}>Every money lesson done</span>
+              <span className="muted">Play them again in Learn</span>
+            </span>
+            <span aria-hidden="true">›</span>
+          </Link>
+        )
+      )}
+
+      {nudge && (
+        <BuddySays>
+          <p>{nudge}</p>
+          <Link href="/child/ask?do=bought" className="link">Tell me in Ask</Link>
+        </BuddySays>
+      )}
+
+      <section>
+        <h2 className="first">My requests</h2>
+        {requests.length === 0 && <p className="empty">When you ask for something, it shows up here with your parent's answer.</p>}
+        {requests.map((r) => (
+          <Chit key={r.id} request={r} small />
+        ))}
+      </section>
+
+      {pocket && pocket.pocketMoney.minor > 0 && (
+        <section className="card" style={{ display: "grid", gap: 10 }}>
+          <div>
+            <p className="card-title">Where my pocket money went</p>
+            <p className="muted">{THIS_MONTH} so far · {aed(pocket.pocketMoney.minor)} from your parents</p>
+          </div>
+          <StackBar parts={pocketParts} label={pocketParts.map((p) => `${p.label} ${aed(p.amountMinor)}`).join(", ")} />
+          {pocket.categories[0] && (
+            <p style={{ fontSize: 14 }}>
+              Most went on {pocket.categories[0].label}.
+              {pocket.categories[0].category === "SCHOOL_CANTEEN" ? " That's normal, and logging it is what makes this picture right." : ""}
+            </p>
+          )}
+          {pocketParts.some((p) => p.label === "Not spent yet") && (
+            <p style={{ fontSize: 14, margin: 0 }}>The part not spent yet could go in your goal jar. Saving first is how goals grow.</p>
+          )}
+        </section>
+      )}
+
+      <Link href="/child/feedback" className="feedback-banner kid" style={{ textDecoration: "none", color: "inherit" }}>
+        <Camel size={young ? 60 : 52} />
+        <div>
+          <p className="card-title" style={{ margin: 0 }}>Tell the camel what you think!</p>
+          <p style={{ margin: "4px 0 0" }}>Three faces and one question. That&apos;s it!</p>
+        </div>
+        <span className="feedback-go" aria-hidden="true">›</span>
+      </Link>
+
+      <Link href="/child/month" className="card month-link">
+        <Camel size={young ? 64 : 56} />
+        <span style={{ flex: 1 }}>
+          <span className="card-title" style={{ display: "block" }}>My {THIS_MONTH} with the camel</span>
+          <span className="muted">My goal, my stars and how my month went</span>
+        </span>
+        <span aria-hidden="true">›</span>
+      </Link>
 
       {fun.length > 0 && (
         <section className="card" style={{ display: "grid", gap: 10 }} aria-label="Family fun coming up">
@@ -196,37 +258,6 @@ export default function ChildHome() {
               </li>
             ))}
           </ul>
-        </section>
-      )}
-
-      <section>
-        <h2 className="first">My requests</h2>
-        {requests.length === 0 && <p className="empty">When you ask for something, it shows up here with your parent's answer.</p>}
-        {requests.map((r) => (
-          <Chit key={r.id} request={r} small />
-        ))}
-      </section>
-
-      {nudge && (
-        <BuddySays>
-          <p>{nudge}</p>
-          <Link href="/child/ask?do=bought" className="link">Tell me in Ask</Link>
-        </BuddySays>
-      )}
-
-      {pocket && pocket.pocketMoney.minor > 0 && (
-        <section className="card" style={{ display: "grid", gap: 10 }}>
-          <div>
-            <p className="card-title">Where my pocket money went</p>
-            <p className="muted">{THIS_MONTH} so far · {aed(pocket.pocketMoney.minor)} from your parents</p>
-          </div>
-          <StackBar parts={pocketParts} label={pocketParts.map((p) => `${p.label} ${aed(p.amountMinor)}`).join(", ")} />
-          {pocket.categories[0] && (
-            <p style={{ fontSize: 14 }}>
-              Most went on {pocket.categories[0].label}.
-              {pocket.categories[0].category === "SCHOOL_CANTEEN" ? " That's normal, and logging it is what makes this picture right." : ""}
-            </p>
-          )}
         </section>
       )}
 
@@ -268,6 +299,7 @@ function CamelWelcome({ memberId, young }: { memberId: string; young: boolean })
         <ul className="plain-list">
           <li><b>Home</b> is your goal and your wallet.</li>
           <li><b>Ask</b> is where you tell me what you bought, or what you want.</li>
+          <li><b>Learn</b> has short money lessons. Answer right and win stars.</li>
           <li><b>Stars</b> come for keeping track and saving.</li>
         </ul>
         <button type="button" onClick={close} style={{ marginTop: 10 }}>Got it</button>
