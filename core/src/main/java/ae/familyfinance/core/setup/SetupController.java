@@ -46,13 +46,15 @@ import java.util.UUID;
 public class SetupController {
 
     private final SetupService setup;
+    private final InterviewService interview;
     private final MemberRepository members;
     private final TokenService tokens;
     private final boolean signupEnabled;
 
-    public SetupController(SetupService setup, MemberRepository members, TokenService tokens,
+    public SetupController(SetupService setup, InterviewService interview, MemberRepository members, TokenService tokens,
                            @Value("${app.signup-enabled:true}") boolean signupEnabled) {
         this.setup = setup;
+        this.interview = interview;
         this.members = members;
         this.tokens = tokens;
         this.signupEnabled = signupEnabled;
@@ -141,6 +143,31 @@ public class SetupController {
     public GoalAdded addGoal(@AuthenticationPrincipal Jwt jwt, @Valid @RequestBody GoalBody b, HttpServletRequest http) {
         AgentRunFilter.refuseAgentCall(http, "Only a parent can add a family goal, in the app");
         return setup.addGoal(CurrentMember.from(jwt), new NewGoal(b.name(), b.target(), b.targetDate(), b.tier()));
+    }
+
+    /** The interview's answers, and the budget levels and reasons the Planner picked (if it did). */
+    public record InterviewBody(@NotNull InterviewEngine.Answers answers,
+                                java.util.Map<String, StarterBudgetEngine.Level> levels,
+                                java.util.Map<String, @Size(max = 200) String> reasons) {
+    }
+
+    /**
+     * The setup interview turned into a draft: the logins, income, bills and first budgets. Saves nothing, so the
+     * Planner may call it too (to try the budget levels it picks).
+     */
+    @PostMapping("/api/setup/interview/draft")
+    public InterviewService.DraftView interviewDraft(@AuthenticationPrincipal Jwt jwt, @Valid @RequestBody InterviewBody b,
+                                                     HttpServletRequest http) {
+        return interview.draft(CurrentMember.from(jwt), b.answers(), b.levels(), b.reasons(),
+                AgentRunFilter.isAgentCall(http));
+    }
+
+    /** A parent confirms the interview's draft: the logins, income, bills and budgets are saved together. */
+    @PostMapping("/api/setup/interview/confirm")
+    public Status interviewConfirm(@AuthenticationPrincipal Jwt jwt, @Valid @RequestBody InterviewService.Confirm b,
+                                   HttpServletRequest http) {
+        AgentRunFilter.refuseAgentCall(http, "Only a parent can confirm the family's setup, in the app");
+        return interview.confirm(CurrentMember.from(jwt), b);
     }
 
     /** Setup is done: the app opens on Today from now on. */

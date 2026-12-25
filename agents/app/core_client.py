@@ -640,6 +640,13 @@ class CoreClient:
         _raise_for_core(resp)
         return Buckets.model_validate(resp.json())
 
+    def interview_draft(self, answers: dict, levels: dict | None = None, reasons: dict | None = None) -> dict:
+        """The setup interview's draft (logins, income, bills, budgets). Saves nothing; a parent confirms in the app."""
+        body = {"answers": answers, **({"levels": levels} if levels else {}), **({"reasons": reasons} if reasons else {})}
+        resp = self._http.post("/api/setup/interview/draft", json=body)
+        _raise_for_core(resp)
+        return resp.json()
+
     def assess(self, amount: str, requester_id: UUID | None = None, paid_from: UUID | None = None,
                title: str | None = None, category: SpendCategory | None = None) -> Assessment:
         """`title` and `category` are what the core checks the family rules against."""
