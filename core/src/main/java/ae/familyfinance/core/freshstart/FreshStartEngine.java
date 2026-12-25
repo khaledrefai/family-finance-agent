@@ -24,7 +24,9 @@ import java.util.UUID;
  *       Less than that in the account now is spending the app can't place; more is money it didn't know about.</li>
  *   <li>Must pay before pay day = the bills, reserve gaps and card bills due from tomorrow up to the day before pay
  *       (the same payments "free until pay day" counts).</li>
- *   <li>Left to live on = money now − must pay, spread over the days until pay day (today included).</li>
+ *   <li>Pay coming = a pay day that has come but is not in what the parent typed yet (they said "not yet"). It is
+ *       added: on pay day morning the salary is still on its way, and the bills after it are what it pays for.</li>
+ *   <li>Left to live on = money now + pay coming − must pay, spread over the days until pay day (today included).</li>
  *   <li>The split: each budget's usual share of those days (its monthly budget × days ÷ 30). When that doesn't fit,
  *       groceries, transport, health and home get their share first, and the rest wait.</li>
  * </ol>
@@ -50,7 +52,13 @@ public final class FreshStartEngine {
     }
 
     public record Facts(LocalDate today, String currency, LocalDate nextPayOn, String nextPayLabel,
-                        List<AccountIn> accounts, List<Due> dues, List<BudgetIn> budgets, long savingsMinor) {
+                        List<AccountIn> accounts, List<Due> dues, List<BudgetIn> budgets, long savingsMinor,
+                        List<Due> payComing) {
+
+        public Facts(LocalDate today, String currency, LocalDate nextPayOn, String nextPayLabel,
+                     List<AccountIn> accounts, List<Due> dues, List<BudgetIn> budgets, long savingsMinor) {
+            this(today, currency, nextPayOn, nextPayLabel, accounts, dues, budgets, savingsMinor, List.of());
+        }
     }
 
     public record AccountLine(UUID accountId, String label, String last4, MoneyView lastTyped, LocalDate lastTypedOn,
@@ -67,7 +75,7 @@ public final class FreshStartEngine {
 
     public record Plan(LocalDate today, LocalDate until, LocalDate nextPayOn, String nextPayLabel, int days,
                        List<AccountLine> accounts, MoneyView moneyNow, MoneyView unplaced, MoneyView extra,
-                       List<DueLine> dues, MoneyView mustPay, MoneyView left, MoneyView perDay, MoneyView perWeek,
+                       List<DueLine> payComing, MoneyView payComingTotal, List<DueLine> dues, MoneyView mustPay, MoneyView left, MoneyView perDay, MoneyView perWeek,
                        MoneyView usualTotal, MoneyView spare, MoneyView shortBy, State state, List<BudgetLine> lines,
                        String headline, List<String> notes, List<String> tips) {
     }
@@ -111,8 +119,18 @@ public final class FreshStartEngine {
             }
         }
 
-        // 3. What is left, and the split
-        Money left = now.minus(mustPay);
+        // 3. Pay that has come but isn't in the accounts yet
+        Money coming = zero;
+        List<DueLine> comingLines = new ArrayList<>();
+        for (Due d : f.payComing() == null ? List.<Due>of() : f.payComing()) {
+            if (!d.on().isAfter(today) && d.amount().isPositive()) {
+                coming = coming.plus(d.amount());
+                comingLines.add(new DueLine(d.name(), d.on(), view(d.amount()), d.note()));
+            }
+        }
+
+        // 4. What is left, and the split
+        Money left = now.plus(coming).minus(mustPay);
         List<BudgetIn> budgets = f.budgets().stream().filter(b -> b.monthlyMinor() > 0)
                 .sorted(Comparator.comparing((BudgetIn b) -> !ESSENTIAL.contains(b.category()))
                         .thenComparing(BudgetIn::monthlyMinor, Comparator.reverseOrder()))
@@ -142,14 +160,16 @@ public final class FreshStartEngine {
         Money perDay = new Money(Math.floorDiv(spendable.minor(), days), cur).roundedDownTo(AED_1);
         Money perWeek = days >= 7 ? perDay.times(7) : spendable;
 
-        // 4. The words
+        // 5. The words
         String by = payOn != null ? "before " + (f.nextPayLabel() == null ? "pay" : f.nextPayLabel()) + " on " + DAY.format(payOn)
                 : "before the month ends";
         String dayWord = days == 1 ? "1 day" : days + " days";
+        String have = coming.isPositive() ? now.toDisplay() + " and " + coming.toDisplay() + " of pay on its way"
+                : now.toDisplay();
         String headline = switch (state) {
-            case SHORT -> "You have " + now.toDisplay() + ", but " + mustPay.toDisplay() + " of bills are due " + by
+            case SHORT -> "You have " + have + ", but " + mustPay.toDisplay() + " of bills are due " + by
                     + ". You are " + shortBy.toDisplay() + " short.";
-            case TIGHT, OK -> "You have " + now.toDisplay() + ". After " + mustPay.toDisplay() + " of bills " + by + ", "
+            case TIGHT, OK -> "You have " + have + ". After " + mustPay.toDisplay() + " of bills " + by + ", "
                     + spendable.toDisplay() + " is left for " + dayWord + ": about " + perDay.toDisplay() + " a day.";
         };
         List<String> notes = new ArrayList<>();
@@ -189,7 +209,7 @@ public final class FreshStartEngine {
         }
         tips.add("Add each spend as it happens for the next " + dayWord + ", so the app sees it before the money goes.");
         return new Plan(today, until, payOn, f.nextPayLabel(), days, List.copyOf(accounts), view(now), view(unplaced),
-                view(extra), List.copyOf(dues), view(mustPay), view(left), view(perDay), view(perWeek), view(usualTotal),
+                view(extra), List.copyOf(comingLines), view(coming), List.copyOf(dues), view(mustPay), view(left), view(perDay), view(perWeek), view(usualTotal),
                 view(spare), view(shortBy), state, List.copyOf(lines), headline, List.copyOf(notes), List.copyOf(tips));
     }
 

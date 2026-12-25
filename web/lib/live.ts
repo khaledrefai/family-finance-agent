@@ -40,6 +40,8 @@ interface Upcoming {
   label: string | null;
 }
 
+export interface PayPending { incomeId: string; name: string; on: string; amount: MoneyView }
+
 export interface Cashflow {
   monthLabel: string;
   income: Section;
@@ -49,7 +51,11 @@ export interface Cashflow {
   saving: Section;
   spare: MoneyView;
   steps: { label: string; amount: MoneyView; fromBp: number; toBp: number; kind: string }[];
-  untilNextIncome: { nextIncomeOn: string | null; nextIncomeLabel: string | null; free: MoneyView; why: PlanLine[] };
+  untilNextIncome: {
+    nextIncomeOn: string | null; nextIncomeLabel: string | null; free: MoneyView; why: PlanLine[];
+    /** Pay that has come but isn't in the typed balance yet: still added until a parent says it's in. */
+    payPending?: PayPending[];
+  };
   nextCommitment: Upcoming | null;
   upcoming: Upcoming[];
   months: { month: string; label: string; free: MoneyView; spare: MoneyView; shareOfMax: number; tight: boolean; negative: boolean }[];
@@ -412,6 +418,9 @@ export const goldApi = {
 
 export const core = {
   cashflow: () => call<Cashflow>("/api/plan/cashflow"),
+  /** "Yes, it's in": this pay day's money has reached the account, so the balance already holds it. */
+  payArrived: (incomeId: string, on: string) =>
+    call<Cashflow>(`/api/plan/income/${incomeId}/arrived`, { method: "POST", body: JSON.stringify({ on }) }),
   accounts: () => call<Account[]>("/api/accounts"),
   buckets: () => call<Buckets>("/api/plan/buckets"),
   confirmBuckets: () => call<Buckets>("/api/plan/buckets/confirm", { method: "POST" }),
@@ -453,13 +462,13 @@ export function useLive<T>(load: () => Promise<T>, fallback: T, enabled = true) 
 }
 
 export function useMoney(enabled = true) {
-  const { data, live } = useLive(async () => fromCashflow(await core.cashflow()), {
+  const { data, live, reload } = useLive(async () => fromCashflow(await core.cashflow()), {
     monthly: sample.monthly,
     cashflow: sample.cashflow,
     bills: sample.bills as Bill[],
     raw: null as Cashflow | null,
   }, enabled);
-  return { ...data, live };
+  return { ...data, live, reload };
 }
 
 export function useAccounts(enabled = true) {

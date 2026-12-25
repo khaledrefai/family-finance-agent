@@ -37,7 +37,8 @@ public class FreshStartController {
     public record CountBody(@NotNull UUID accountId, @Size(max = 20) String balance) {
     }
 
-    public record CountsBody(@NotNull @Size(max = 20) List<@Valid CountBody> accounts) {
+    /** {@code payIn}: when a pay day has come, whether that pay is already in what was typed (null = not asked). */
+    public record CountsBody(@NotNull @Size(max = 20) List<@Valid CountBody> accounts, Boolean payIn) {
         List<Count> counts() {
             return accounts.stream().map(a -> new Count(a.accountId(), a.balance())).toList();
         }
@@ -46,14 +47,14 @@ public class FreshStartController {
     /** The fresh plan for these balances, without saving anything. */
     @PostMapping("/preview")
     public Plan preview(@AuthenticationPrincipal Jwt jwt, @Valid @RequestBody CountsBody b) {
-        return service.preview(CurrentMember.from(jwt), b.counts());
+        return service.preview(CurrentMember.from(jwt), b.counts(), Boolean.TRUE.equals(b.payIn()));
     }
 
     /** Start over: save the balances, the spending the app can't place, and the fresh plan. */
     @PostMapping
     @ResponseStatus(HttpStatus.CREATED)
     public Started start(@AuthenticationPrincipal Jwt jwt, @Valid @RequestBody CountsBody b) {
-        return service.start(CurrentMember.from(jwt), b.counts());
+        return service.start(CurrentMember.from(jwt), b.counts(), Boolean.TRUE.equals(b.payIn()));
     }
 
     /** The open fresh plan and how it is going; 204 when there is none. */

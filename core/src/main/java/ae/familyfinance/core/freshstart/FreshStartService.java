@@ -12,6 +12,8 @@ import ae.familyfinance.core.freshstart.FreshStartEngine.Spent;
 import ae.familyfinance.core.money.Money;
 import ae.familyfinance.core.plan.Amounts;
 import ae.familyfinance.core.plan.Cashflow.UntilNextIncome;
+import ae.familyfinance.core.plan.CashflowEngine;
+import ae.familyfinance.core.plan.CashflowEngine.Due;
 import ae.familyfinance.core.plan.MoneyFacts;
 import ae.familyfinance.core.plan.MoneyFacts.AccountFact;
 import ae.familyfinance.core.plan.MoneyFacts.Snapshot;
@@ -62,8 +64,14 @@ public class FreshStartService {
     /** The fresh plan for these balances, saved nowhere. */
     @Transactional(readOnly = true)
     public Plan preview(CurrentMember me, List<Count> counts) {
+        return preview(me, counts, false);
+    }
+
+    /** {@code payIn}: the parent said a pay day's money that has come is already in what they typed. */
+    @Transactional(readOnly = true)
+    public Plan preview(CurrentMember me, List<Count> counts, boolean payIn) {
         requireParent(me);
-        return plan(facts.load(me.familyId()), counts);
+        return plan(facts.load(me.familyId()), counts, payIn);
     }
 
     /**
@@ -72,10 +80,24 @@ public class FreshStartService {
      */
     @Transactional
     public Started start(CurrentMember me, List<Count> counts) {
+        return start(me, counts, false);
+    }
+
+    @Transactional
+    public Started start(CurrentMember me, List<Count> counts, boolean payIn) {
         requireParent(me);
         UUID family = me.familyId();
         Snapshot s = facts.load(family);
-        Plan p = plan(s, counts);
+        Plan p = plan(s, counts, payIn);
+        if (payIn) {
+            // "It's in": Today and the plan stop adding that pay too
+            for (CashflowEngine.PayPending pay : s.engine().payPending()) {
+                db.sql("""
+                        INSERT INTO income_arrival (income_id, pay_on, confirmed_by) VALUES (?, ?, ?)
+                        ON CONFLICT (income_id, pay_on) DO NOTHING
+                        """).params(pay.incomeId(), pay.on(), me.memberId()).update();
+            }
+        }
         LocalDate today = p.today();
         UUID id = UUID.randomUUID();
 
@@ -129,7 +151,7 @@ public class FreshStartService {
 
     // ------------------------------------------------------------------ the facts
 
-    Plan plan(Snapshot s, List<Count> counts) {
+    Plan plan(Snapshot s, List<Count> counts, boolean payIn) {
         Map<UUID, String> typed = new HashMap<>();
         for (Count c : counts == null ? List.<Count>of() : counts) {
             if (c.accountId() != null && c.balance() != null && !c.balance().isBlank()) {
@@ -168,8 +190,13 @@ public class FreshStartService {
                 """).param(s.familyId())
                 .query((rs, n) -> new BudgetIn(rs.getString(1), BudgetService.label(rs.getString(1)), rs.getLong(2)))
                 .list();
+        List<Due> coming = payIn ? List.of() : s.engine().payPending().stream()
+                .map(x -> new Due(x.name(), x.on(), x.amount(), x.on().equals(s.today()) ? "Pay day today, not in yet"
+                        : "Not in the account yet"))
+                .toList();
         return FreshStartEngine.plan(new FreshStartEngine.Facts(s.today(), s.currency(), payOn,
-                next == null ? null : next.nextIncomeLabel(), accounts, s.engine().duesUntil(until), budgets, savings));
+                next == null ? null : next.nextIncomeLabel(), accounts, s.engine().duesUntil(until), budgets, savings,
+                coming));
     }
 
     /** Net payments recorded from each account after the day its balance was last typed (refunds count back). */

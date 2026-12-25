@@ -14,6 +14,7 @@ import { CardWarning, Icon, Loading, Masthead, PayFrom, Progress, TRUST, WhyShee
 import { useSession } from "../use-session";
 import { FeedbackBanner } from "../feedback-banner";
 import { FreshProgress, freshStart } from "@/lib/fresh-start";
+import { PayArrived } from "./pay-arrived";
 
 // Today answers one question: does anything need me? In this order: what is free this month (with the three
 // quick actions), Needs you (waiting requests, then only the alerts that need a look), the next three bills,
@@ -40,7 +41,7 @@ export default function TodayPage() {
   const [allDecided, setAllDecided] = useState(false);
   const [freeWhy, setFreeWhy] = useState(false);
 
-  const { monthly, bills, raw: cashflow, live: moneyLive } = useMoney(!!me);
+  const { monthly, bills, raw: cashflow, live: moneyLive, reload: reloadMoney } = useMoney(!!me);
   const { accounts, live: accountsLive } = useAccounts(!!me);
   const { data: goals } = useLive<Goal[] | null>(() => core.goals(), null, !!me);
   const { data: budgetMonth } = useLive<BudgetMonth | null>(() => adviceApi.budgets(), null, !!me);
@@ -177,6 +178,10 @@ export default function TodayPage() {
           <Link href="/parent/ask"><Icon name="ask" />Chat</Link>
         </nav>
       </section>
+
+      {!noBalance && (cashflow?.untilNextIncome?.payPending?.length ?? 0) > 0 && (
+        <PayArrived pending={cashflow!.untilNextIncome.payPending!} onChanged={reloadMoney} />
+      )}
 
       <FeedbackBanner memberId={me.memberId} demo={me.demo} />
 

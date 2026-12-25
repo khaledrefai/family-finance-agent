@@ -149,4 +149,76 @@ class CashflowEngineTest {
         assertThat(e.savingFor(buffer.id())[3]).isEqualTo(Money.aed(0));          // full after 3 months
         assertThat(e.saving(0)).isEqualTo(Money.aed(650_000));
     }
+
+    // ---- pay day: the salary may not be in the typed balance yet (khaled, 26 Dec 2026)
+
+    private static final LocalDate PAY_DAY = LocalDate.of(2026, 12, 26);
+
+    private static CashflowEngine payDay(LocalDate today, LocalDate balancesAsOf, java.util.Set<CashflowEngine.Arrived> arrived,
+                                         IncomeFact salary) {
+        return new CashflowEngine(new Facts(today, "AED", List.of(salary),
+                List.of(monthly("Rent", 1_500_000, LocalDate.of(2027, 1, 1))),
+                List.of(new BudgetFact("Groceries", false, 300_000)), List.of(), 200_000, List.of(), balancesAsOf, arrived));
+    }
+
+    @Test
+    void the_day_before_pay_day_counts_only_the_balance() {
+        IncomeFact pay = salary(2_500_000, PAY_DAY);
+        CashflowEngine e = payDay(PAY_DAY.minusDays(1), PAY_DAY.minusDays(1), java.util.Set.of(), pay);
+        Cashflow.UntilNextIncome until = e.summary().untilNextIncome();
+        assertThat(until.nextIncomeOn()).isEqualTo(PAY_DAY);
+        assertThat(until.free().minor()).isEqualTo(200_000);
+        assertThat(until.payPending()).isEmpty();
+    }
+
+    @Test
+    void on_pay_day_a_salary_not_in_the_balance_yet_still_pays_the_bills_after_it() {
+        IncomeFact pay = salary(2_500_000, PAY_DAY);
+        // Balance typed yesterday, before the salary: the 1 Jan rent comes out of the salary, not the AED 2,000
+        CashflowEngine e = payDay(PAY_DAY, PAY_DAY.minusDays(1), java.util.Set.of(), pay);
+        Cashflow.UntilNextIncome until = e.summary().untilNextIncome();
+        assertThat(until.nextIncomeOn()).isEqualTo(LocalDate.of(2027, 1, 26));
+        assertThat(until.payPending()).singleElement().satisfies(p -> {
+            assertThat(p.on()).isEqualTo(PAY_DAY);
+            assertThat(p.amount().minor()).isEqualTo(2_500_000);
+        });
+        assertThat(until.free().minor()).isEqualTo(200_000 + 2_500_000 - 1_500_000 - 300_000);
+        assertThat(until.why()).anyMatch(l -> l.label().equals("Salary of 26 Dec, not in your balance yet"));
+        // Same answer when the balance was typed early on pay day itself
+        assertThat(payDay(PAY_DAY, PAY_DAY, java.util.Set.of(), pay).summary().untilNextIncome().free())
+                .isEqualTo(until.free());
+    }
+
+    @Test
+    void once_the_salary_is_in_it_is_not_counted_twice() {
+        IncomeFact pay = salary(2_500_000, PAY_DAY);
+        long pending = payDay(PAY_DAY, PAY_DAY.minusDays(1), java.util.Set.of(), pay).summary().untilNextIncome().free().minor();
+        // A parent said "it's in"
+        CashflowEngine said = payDay(PAY_DAY, PAY_DAY, java.util.Set.of(new CashflowEngine.Arrived(pay.id(), PAY_DAY)), pay);
+        assertThat(said.payPending()).isEmpty();
+        assertThat(said.summary().untilNextIncome().free().minor()).isEqualTo(pending - 2_500_000);
+        // The balance was typed again the day after pay day
+        CashflowEngine later = payDay(PAY_DAY.plusDays(1), PAY_DAY.plusDays(1), java.util.Set.of(), pay);
+        assertThat(later.payPending()).isEmpty();
+    }
+
+    @Test
+    void the_day_after_pay_day_a_balance_from_before_it_still_adds_the_salary_once() {
+        IncomeFact pay = salary(2_500_000, LocalDate.of(2026, 10, 26));
+        CashflowEngine e = payDay(PAY_DAY.plusDays(1), LocalDate.of(2026, 10, 20), java.util.Set.of(), pay);
+        // Only the latest pay day, not October's and November's too
+        assertThat(e.payPending()).singleElement().satisfies(p -> assertThat(p.on()).isEqualTo(PAY_DAY));
+    }
+
+    @Test
+    void december_bills_already_paid_are_not_counted_again() {
+        IncomeFact pay = salary(2_500_000, PAY_DAY);
+        CashflowEngine e = new CashflowEngine(new Facts(PAY_DAY, "AED", List.of(pay),
+                List.of(monthly("Rent", 1_500_000, LocalDate.of(2026, 12, 1))),
+                List.of(), List.of(), 200_000, List.of(), PAY_DAY.minusDays(1), java.util.Set.of()));
+        // Only the 1 Jan rent counts before the next pay on 26 Jan
+        assertThat(e.duesUntil(LocalDate.of(2027, 1, 25))).singleElement()
+                .satisfies(d -> assertThat(d.on()).isEqualTo(LocalDate.of(2027, 1, 1)));
+        assertThat(e.summary().untilNextIncome().free().minor()).isEqualTo(200_000 + 2_500_000 - 1_500_000);
+    }
 }

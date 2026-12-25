@@ -144,6 +144,17 @@ public class PlanController {
         service.removeIncome(CurrentMember.from(jwt), id);
     }
 
+    public record ArrivedBody(@NotNull LocalDate on) {
+    }
+
+    /** "Yes, it's in": this pay day's money has reached the account, so the balance already holds it. A parent's tap. */
+    @PostMapping("/income/{id}/arrived")
+    public Cashflow payArrived(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID id, @Valid @RequestBody ArrivedBody b,
+                               HttpServletRequest http) {
+        AgentRunFilter.refuseAgentCall(http, "Only a parent can say the pay has arrived, in the app");
+        return service.payArrived(CurrentMember.from(jwt), id, b.on());
+    }
+
     /** What a commission or sales income paid this month. */
     @PostMapping("/income/{id}/receipts")
     @ResponseStatus(HttpStatus.CREATED)
