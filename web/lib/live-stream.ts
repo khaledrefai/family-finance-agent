@@ -5,6 +5,11 @@
 // address. A ping only says what changed ("REQUEST_DECIDED"); the screen then reloads that part through the normal
 // API. When the stream drops it reconnects by itself, and every (re)connect starts with "hello", on which screens
 // reload once, so nothing missed while offline stays missed.
+//
+// A tab that is out of sight closes its stream and opens it again when it comes back. Browsers allow only six open
+// connections to one site over HTTP/1.1, and each stream holds one for as long as it is open, so six open tabs
+// used to leave every further tab (and every further call in them) waiting forever on a blank loading screen.
+// Phone notifications don't need the stream, so a hidden tab misses nothing: it reloads on its "hello".
 
 import { useEffect, useRef, useState } from "react";
 import { getToken } from "./api";
@@ -61,9 +66,41 @@ function emit(e: LiveEvent) {
   });
 }
 
+function hidden() {
+  return typeof document !== "undefined" && document.visibilityState === "hidden";
+}
+
+/** Resolves once the tab is in sight again (at once if it already is). */
+function untilVisible(): Promise<void> {
+  if (!hidden()) return Promise.resolve();
+  return new Promise((resolve) => {
+    const on = () => {
+      if (hidden()) return;
+      document.removeEventListener("visibilitychange", on);
+      resolve();
+    };
+    document.addEventListener("visibilitychange", on);
+  });
+}
+
+let watching = false;
+function watchVisibility() {
+  if (watching || typeof document === "undefined") return;
+  watching = true;
+  document.addEventListener("visibilitychange", () => {
+    if (hidden()) abort?.abort(); // frees the connection; run() waits for the tab to come back
+    else wake?.();
+  });
+}
+
+// Cuts short the wait between reconnects when the tab comes back into sight
+let wake: (() => void) | null = null;
+
 async function run() {
   let wait = 2000;
   while (running) {
+    await untilVisible();
+    if (!running) break;
     const token = getToken();
     if (!token) break; // logged out
     abort = new AbortController();
@@ -95,7 +132,18 @@ async function run() {
     }
     setConnected(false);
     if (!running) break;
-    await new Promise((r) => setTimeout(r, wait));
+    if (hidden()) {
+      wait = 2000; // closed on purpose: reconnect as soon as the tab is back
+      continue;
+    }
+    await new Promise<void>((r) => {
+      const t = setTimeout(r, wait);
+      wake = () => {
+        clearTimeout(t);
+        r();
+      };
+    });
+    wake = null;
     wait = Math.min(wait * 2, 30000);
   }
   setConnected(false);
@@ -124,6 +172,7 @@ function handle(block: string) {
 function start() {
   if (running || typeof window === "undefined") return;
   running = true;
+  watchVisibility();
   run();
 }
 

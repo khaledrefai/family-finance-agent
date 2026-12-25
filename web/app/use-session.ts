@@ -1,7 +1,7 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { api, ApiError, Me, Role, setToken, SpendingRequest } from "@/lib/api";
 import { stopLive, useLiveEvents } from "@/lib/live-stream";
 
@@ -13,8 +13,12 @@ export function useSession(expectedRole: Role) {
   const [me, setMe] = useState<Me | null>(null);
   const [requests, setRequests] = useState<SpendingRequest[]>([]);
   const [error, setError] = useState<string | null>(null);
+  const loaded = useRef(false);
+  const retry = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const tries = useRef(0);
 
   const reload = useCallback(async () => {
+    if (retry.current) clearTimeout(retry.current);
     try {
       const who = await api.me();
       if (who.role !== expectedRole) {
@@ -22,15 +26,25 @@ export function useSession(expectedRole: Role) {
         return;
       }
       setMe(who);
+      loaded.current = true;
+      tries.current = 0;
       setRequests(await api.requests());
     } catch (err) {
       if (err instanceof ApiError && err.status === 401) router.replace("/login");
-      else setError((err as Error).message);
+      else if (!loaded.current && tries.current < 20) {
+        // The screen can't show anything without me (often the server restarting after an update): try again
+        // by itself, a little slower each time, instead of leaving the page on its loading placeholder.
+        tries.current += 1;
+        retry.current = setTimeout(() => reload(), Math.min(2000 * tries.current, 10000));
+      } else setError((err as Error).message);
     }
   }, [expectedRole, router]);
 
   useEffect(() => {
     reload();
+    return () => {
+      if (retry.current) clearTimeout(retry.current);
+    };
   }, [reload]);
 
   useLiveEvents(["hello", "REQUEST_WAITING", "REQUEST_BLOCKED", "REQUEST_DECIDED"], () => {

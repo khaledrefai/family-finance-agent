@@ -71,19 +71,28 @@ export class ApiError extends Error {
   }
 }
 
+// No call waits forever: the web server gives up on the core or the agents after 60 seconds, so after a bit more
+// than that the browser stops waiting too and the screen can say so.
+const CALL_TIMEOUT_MS = 65_000;
+
 export async function call<T>(path: string, init: RequestInit = {}): Promise<T> {
   const token = getToken();
   let res: Response;
+  const signal = init.signal ?? AbortSignal.timeout(CALL_TIMEOUT_MS);
   try {
     res = await fetch(path, {
       ...init,
+      signal,
       headers: {
         "Content-Type": "application/json",
         ...(token ? { Authorization: `Bearer ${token}` } : {}),
         ...init.headers,
       },
     });
-  } catch {
+  } catch (err) {
+    if ((err as Error)?.name === "TimeoutError") {
+      throw new ApiError(0, "This is taking too long. Try again in a moment.");
+    }
     // The browser says "Failed to fetch" here, which means nothing to a family member.
     throw new ApiError(0, "Can't connect right now. Check your internet and try again.");
   }
