@@ -75,4 +75,47 @@ class BucketEngineTest {
         assertThat(s.stream().mapToInt(Share::shareBp).sum()).isEqualTo(BucketEngine.WHOLE);
         assertThat(BucketEngine.amounts(INCOME, s).get(BucketKind.COMMITMENTS)).isGreaterThanOrEqualTo(Money.aed(1_000_100));
     }
+
+    private static Needs withGoal(long commitments, long everyday, long goals) {
+        var g = new ae.familyfinance.core.plan.CashflowEngine.GoalFact(java.util.UUID.randomUUID(), "Emergency buffer",
+                Tier.SURVIVAL, 4_100_000, 0, goals, null, 10);
+        return new Needs(INCOME, Money.aed(commitments), List.of(), Money.aed(everyday), List.of(), Money.aed(goals),
+                List.of(g), new Money[]{Money.aed(goals)});
+    }
+
+    @Test
+    void fun_keeps_a_tenth_and_the_rest_goes_to_the_goals() {
+        Needs n = withGoal(46_700, 450_667, 130_000); // a family on 34,500 with few bills due this month
+        List<Share> s = BucketEngine.suggestion(n);
+        assertThat(s.stream().mapToInt(Share::shareBp).sum()).isEqualTo(BucketEngine.WHOLE);
+        Map<BucketKind, Money> a = BucketEngine.amounts(INCOME, s);
+        assertThat(a.get(BucketKind.FUN)).isEqualTo(Money.aed(345_000));
+        assertThat(a.get(BucketKind.EVERYDAY)).isGreaterThanOrEqualTo(Money.aed(450_667));
+        assertThat(a.get(BucketKind.GOALS)).isGreaterThan(Money.aed(2_000_000));
+        assertThat(s).filteredOn(x -> x.kind() == BucketKind.GOALS).first().extracting(Share::reason).asString()
+                .contains("so the goals fill sooner");
+        assertThat(BucketEngine.view(null, null, "ENGINE", "December", s, n).warnings()).isEmpty();
+    }
+
+    @Test
+    void with_no_goal_yet_the_rest_is_set_aside() {
+        List<Share> s = BucketEngine.suggestion(needs(46_700, 450_667, 0));
+        Map<BucketKind, Money> a = BucketEngine.amounts(INCOME, s);
+        assertThat(a.get(BucketKind.FUN)).isEqualTo(Money.aed(345_000));
+        assertThat(a.get(BucketKind.GOALS)).isEqualTo(Money.aed(0));
+        assertThat(a.get(BucketKind.INVEST_ASIDE)).isGreaterThan(Money.aed(2_000_000));
+    }
+
+    @Test
+    void a_short_bucket_is_explained_in_plain_words() {
+        Needs n = needs(46_700, 450_667, 0);
+        List<Share> s = List.of(new Share(BucketKind.COMMITMENTS, 200, null), new Share(BucketKind.EVERYDAY, 1000, null),
+                new Share(BucketKind.FUN, 8800, null));
+        List<String> w = BucketEngine.view(null, null, "PARENT", "December", s, n).warnings();
+        assertThat(w.get(0)).isEqualTo("This split doesn't cover the basics. Bills due this month and the budgets need "
+                + "AED 4,973.67, and it gives them AED 4,140.");
+        assertThat(w).contains("Your budgets and pocket money come to AED 4,506.67 a month, but this split gives everyday "
+                + "spending AED 3,450, AED 1,056.67 too little.");
+        assertThat(String.join(" ", w)).doesNotContain("Survival").doesNotContain("ommitments");
+    }
 }
