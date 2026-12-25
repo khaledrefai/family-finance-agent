@@ -170,6 +170,53 @@ public final class BucketEngine {
     }
 
     /**
+     * The family's bills, income or budgets changed after a split was confirmed (a new loan, a pay rise, a bill that
+     * ended). The split is fitted to the new numbers: Commitments holds exactly what the bills now need, Everyday is
+     * raised if the budgets no longer fit, and the other buckets keep their shares. Money freed goes to Fun; money
+     * needed comes from Fun first, then set aside for investing, then giving, then goals. Returns null when the split
+     * already fits, so nothing needs saving.
+     */
+    public static List<Share> refit(List<Share> shares, Needs needs) {
+        EnumMap<BucketKind, Integer> bp = new EnumMap<>(BucketKind.class);
+        for (BucketKind kind : BucketKind.values()) {
+            bp.put(kind, 0);
+        }
+        shares.forEach(s -> bp.put(s.kind(), s.shareBp()));
+        int c = minShare(needs.commitmentsDue(), needs.income());
+        int e = Math.max(bp.get(BucketKind.EVERYDAY), Math.min(WHOLE - c, minShare(needs.everyday(), needs.income())));
+        e = Math.min(e, WHOLE - c);
+        if (c == bp.get(BucketKind.COMMITMENTS) && e == bp.get(BucketKind.EVERYDAY)
+                && bp.values().stream().mapToInt(Integer::intValue).sum() == WHOLE) {
+            return null;
+        }
+        bp.put(BucketKind.COMMITMENTS, c);
+        bp.put(BucketKind.EVERYDAY, e);
+        int over = bp.values().stream().mapToInt(Integer::intValue).sum() - WHOLE;
+        if (over < 0) {
+            bp.put(BucketKind.FUN, bp.get(BucketKind.FUN) - over);
+        }
+        for (BucketKind from : List.of(BucketKind.FUN, BucketKind.INVEST_ASIDE, BucketKind.GIVING, BucketKind.GOALS)) {
+            int take = Math.min(Math.max(0, over), bp.get(from));
+            bp.put(from, bp.get(from) - take);
+            over -= take;
+        }
+        Map<BucketKind, String> old = new EnumMap<>(BucketKind.class);
+        shares.forEach(s -> old.put(s.kind(), s.reason()));
+        List<Share> out = new ArrayList<>();
+        for (BucketKind kind : BucketKind.values()) {
+            int share = bp.get(kind);
+            String reason = switch (kind) {
+                case COMMITMENTS -> "Covers " + MoneyView.of(needs.commitmentsDue()).text() + " of bills a month";
+                case EVERYDAY -> "Covers the budgets, " + MoneyView.of(needs.everyday()).text() + " a month";
+                default -> share == 0 ? "No room this month"
+                        : java.util.Objects.requireNonNullElse(old.get(kind), "Set by a parent");
+            };
+            out.add(new Share(kind, share, reason));
+        }
+        return out;
+    }
+
+    /**
      * A parent's split typed in AED: each bucket gets the smallest share that holds what was typed, and Fun gets
      * what is left. The caller checks first that the amounts don't add up to more than the income; if rounding the
      * shares up takes Fun below zero, the overflow (a basis point or two) comes off the biggest bucket after

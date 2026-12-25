@@ -19,6 +19,36 @@ class BucketEngineTest {
                 List.of(), new Money[0]);
     }
 
+    private static int bp(List<Share> shares, BucketKind kind) {
+        return shares.stream().filter(x -> x.kind() == kind).findFirst().orElseThrow().shareBp();
+    }
+
+    @Test
+    void refit_takes_a_new_bill_from_fun_then_invest_and_keeps_the_rest() {
+        // Income AED 34,500, a confirmed split: bills 10%, everyday 20%, goals 55%, invest 5%, fun 8%, giving 2%
+        List<Share> old = List.of(new Share(BucketKind.COMMITMENTS, 1000, "x"), new Share(BucketKind.EVERYDAY, 2000, "x"),
+                new Share(BucketKind.GOALS, 5500, "Mine"), new Share(BucketKind.INVEST_ASIDE, 500, "x"),
+                new Share(BucketKind.FUN, 800, "x"), new Share(BucketKind.GIVING, 200, "x"));
+        // Bills go from AED 3,450 to AED 4,830 (14%): 4 points more, Fun has 8
+        List<Share> fitted = BucketEngine.refit(old, needs(483_000, 690_000, 0));
+        assertThat(bp(fitted, BucketKind.COMMITMENTS)).isEqualTo(1400);
+        assertThat(bp(fitted, BucketKind.FUN)).isEqualTo(400);
+        assertThat(bp(fitted, BucketKind.GOALS)).isEqualTo(5500);
+        assertThat(fitted.stream().mapToInt(Share::shareBp).sum()).isEqualTo(BucketEngine.WHOLE);
+        assertThat(BucketEngine.problems(fitted, needs(483_000, 690_000, 0))).isEmpty();
+        // A big loan: 10 points more, so Fun (8) and then 2 from invest
+        List<Share> big = BucketEngine.refit(old, needs(690_000, 690_000, 0));
+        assertThat(bp(big, BucketKind.FUN)).isZero();
+        assertThat(bp(big, BucketKind.INVEST_ASIDE)).isEqualTo(300);
+        assertThat(bp(big, BucketKind.GOALS)).isEqualTo(5500);
+        // The bill ended: the freed points go to Fun
+        List<Share> freed = BucketEngine.refit(old, needs(172_500, 690_000, 0));
+        assertThat(bp(freed, BucketKind.COMMITMENTS)).isEqualTo(500);
+        assertThat(bp(freed, BucketKind.FUN)).isEqualTo(1300);
+        // Nothing changed: nothing to save
+        assertThat(BucketEngine.refit(old, needs(345_000, 690_000, 0))).isNull();
+    }
+
     @Test
     void amounts_add_up_to_the_income_to_the_fils() {
         List<Share> shares = List.of(new Share(BucketKind.COMMITMENTS, 3333, null), new Share(BucketKind.EVERYDAY, 3333, null),

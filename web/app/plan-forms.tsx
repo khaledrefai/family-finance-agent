@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { MemberView } from "@/lib/api";
-import { setupApi, Starter, typed } from "@/lib/setup";
+import { CommitmentView, setupApi, Starter, typed } from "@/lib/setup";
 import { Loading, TRUST } from "./ui";
 
 // The forms behind the family plan, shared by the first-run setup (/setup) and by the screens that change the plan
@@ -105,7 +105,7 @@ export const HOW_OFTEN: Record<string, string> = {
   MONTHLY: "Every month", QUARTERLY: "Every 3 months (rent cheques)", TERMLY: "Each school term (3 a year)", YEARLY: "Once a year",
 };
 
-export function BillAddForm({ onAdded }: { onAdded: () => void }) {
+export function BillAddForm({ onAdded }: { onAdded: (bill: CommitmentView) => void }) {
   const [f, setF] = useState({ ...BILL_KINDS[0], amount: "", reserved: "", nextDueOn: today(30) });
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -115,10 +115,10 @@ export function BillAddForm({ onAdded }: { onAdded: () => void }) {
     setBusy(true);
     setError(null);
     try {
-      await setupApi.addCommitment({ name: f.name, kind: f.kind, amount: f.amount, frequency: f.frequency, nextDueOn: f.nextDueOn,
+      const bill = await setupApi.addCommitment({ name: f.name, kind: f.kind, amount: f.amount, frequency: f.frequency, nextDueOn: f.nextDueOn,
         estimate: f.kind === "UTILITY", reserved: f.frequency !== "MONTHLY" ? f.reserved || undefined : undefined });
       setF({ ...f, amount: "", reserved: "" });
-      onAdded();
+      onAdded(bill);
     } catch (err) {
       setError((err as Error).message);
     }

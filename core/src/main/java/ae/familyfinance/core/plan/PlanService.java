@@ -178,6 +178,9 @@ public class PlanService {
                 insertReceipt(id, r, cur, today);
             }
         }
+        if (status == RecordStatus.ACTIVE) {
+            refitBuckets(me);
+        }
         return incomeViews(me.familyId(), id).get(0);
     }
 
@@ -201,6 +204,7 @@ public class PlanService {
         db.sql("UPDATE income SET name = ?, amount_minor = ?, next_on = ?, base_override_minor = ? WHERE id = ? AND family_id = ?")
                 .params(name(in.name(), "Income"), amount.minor(), in.nextOn(), base == null ? null : base.minor(),
                         id, me.familyId()).update();
+        refitBuckets(me);
         return incomeViews(me.familyId(), id).get(0);
     }
 
@@ -217,6 +221,7 @@ public class PlanService {
             throw new ApiException(HttpStatus.CONFLICT, "The plan needs at least one income. Change its amount instead");
         }
         db.sql("UPDATE income SET status = 'ARCHIVED' WHERE id = ? AND family_id = ?").params(id, me.familyId()).update();
+        refitBuckets(me);
     }
 
     /** A variable income was paid: record it, and say straight away if it came in below the planning base. */
@@ -356,6 +361,9 @@ public class PlanService {
             db.sql("INSERT INTO commitment_occurrence (commitment_id, due_on, amount_minor, label) VALUES (?, ?, ?, ?)")
                     .params(id, dates.get(k).dueOn(), dateAmounts.get(k).minor(), dates.get(k).label()).update();
         }
+        if (status == RecordStatus.ACTIVE) {
+            refitBuckets(me);
+        }
         return commitmentViews(me.familyId(), id).get(0);
     }
 
@@ -394,6 +402,7 @@ public class PlanService {
                 WHERE id = ? AND family_id = ?
                 """).params(name, amount.minor(), freq.name(), in.nextDueOn(), reserved.minor(), id, me.familyId())
                 .update();
+        refitBuckets(me);
         return commitmentViews(me.familyId(), id).get(0);
     }
 
@@ -406,6 +415,7 @@ public class PlanService {
         if (changed == 0) {
             throw new ApiException(HttpStatus.NOT_FOUND, "Bill not found");
         }
+        refitBuckets(me);
     }
 
     private List<CommitmentView> commitmentViews(UUID family, UUID only) {
@@ -460,6 +470,9 @@ public class PlanService {
                 .update();
         if (changed == 0) {
             throw new ApiException(HttpStatus.NOT_FOUND, "Draft not found, or already decided");
+        }
+        if (confirm) {
+            refitBuckets(me);
         }
     }
 
@@ -762,6 +775,35 @@ public class PlanService {
         db.sql("UPDATE bucket_plan SET status = 'ACTIVE', confirmed_by = ?, confirmed_at = ? WHERE id = ?")
                 .params(me.memberId(), OffsetDateTime.now(clock), draft).update();
         return buckets(me);
+    }
+
+    /**
+     * After a parent changes income, a bill or the budgets, the confirmed split is fitted to the new numbers (see
+     * {@link BucketEngine#refit}), so a new loan shows up in the Commitments bucket straight away. The old split is
+     * kept as ARCHIVED. A waiting draft is left alone: it is checked again when it is confirmed. Never on an agent run.
+     */
+    @Transactional
+    public void refitBuckets(CurrentMember me) {
+        requireParent(me);
+        UUID active = db.sql("SELECT id FROM bucket_plan WHERE family_id = ? AND status = 'ACTIVE'").param(me.familyId())
+                .query(UUID.class).optional().orElse(null);
+        if (active == null) {
+            return;
+        }
+        List<Share> fitted = BucketEngine.refit(shares(active), needs(facts.load(me.familyId())));
+        if (fitted == null) {
+            return;
+        }
+        db.sql("UPDATE bucket_plan SET status = 'ARCHIVED' WHERE id = ?").param(active).update();
+        UUID id = UUID.randomUUID();
+        db.sql("""
+                INSERT INTO bucket_plan (id, family_id, status, proposed_by, created_by, confirmed_by, confirmed_at)
+                VALUES (?, ?, 'ACTIVE', 'ENGINE', ?, ?, ?)
+                """).params(id, me.familyId(), me.memberId(), me.memberId(), OffsetDateTime.now(clock)).update();
+        for (Share sh : fitted) {
+            db.sql("INSERT INTO bucket_plan_line (plan_id, kind, share_bp, reason) VALUES (?, ?, ?, ?)")
+                    .params(id, sh.kind().name(), sh.shareBp(), trim(sh.reason(), 240)).update();
+        }
     }
 
     private List<Share> shares(UUID plan) {
