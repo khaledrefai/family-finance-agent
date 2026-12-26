@@ -87,10 +87,18 @@ public final class CashflowEngine {
      * {@code balancesAsOf}: the last day those balances were typed. A pay day on or after it, up to today, may not be
      * in them yet: it still counts as arriving until a parent says it is in ({@code arrived}) or types the balance
      * again on a later day. Null (tests, old callers) means the balances are taken to hold every pay up to today.
+     * {@code taxPotMinor}: money in those accounts that is kept for tax (the tax pot, when it isn't moved to a savings
+     * account). It is in the balance but not free, so "free until pay day" takes it off first.
      */
     public record Facts(LocalDate today, String currency, List<IncomeFact> incomes, List<CommitmentFact> commitments,
                         List<BudgetFact> budgets, List<GoalFact> goals, long spendableNowMinor, List<CardDue> cardBills,
-                        LocalDate balancesAsOf, java.util.Set<Arrived> arrived) {
+                        LocalDate balancesAsOf, java.util.Set<Arrived> arrived, long taxPotMinor) {
+
+        public Facts(LocalDate today, String currency, List<IncomeFact> incomes, List<CommitmentFact> commitments,
+                     List<BudgetFact> budgets, List<GoalFact> goals, long spendableNowMinor, List<CardDue> cardBills,
+                     LocalDate balancesAsOf, java.util.Set<Arrived> arrived) {
+            this(today, currency, incomes, commitments, budgets, goals, spendableNowMinor, cardBills, balancesAsOf, arrived, 0);
+        }
 
         public Facts(LocalDate today, String currency, List<IncomeFact> incomes, List<CommitmentFact> commitments,
                      List<BudgetFact> budgets, List<GoalFact> goals, long spendableNowMinor, List<CardDue> cardBills) {
@@ -318,6 +326,10 @@ public final class CashflowEngine {
         List<Line> why = new ArrayList<>();
         Money total = money(f.spendableNowMinor());
         why.add(new Line("In current accounts and cash today", view(total), null));
+        if (f.taxPotMinor() > 0) {
+            total = total.minus(money(f.taxPotMinor()));
+            why.add(new Line("Kept in the tax pot", view(money(f.taxPotMinor()).negate()), null));
+        }
         for (PayPending p : payPending()) {
             total = total.plus(p.amount());
             why.add(new Line(p.name() + " of " + DAY_MONTH.format(p.on()) + ", not in your balance yet", view(p.amount()), null));
@@ -822,7 +834,7 @@ public final class CashflowEngine {
         }
         // Pay that hasn't landed can't be spent yet: until a parent says it's in, what is free now is never more than
         // the money really in the accounts. What is free once it lands is shown on its own.
-        Money inHand = money(f.spendableNowMinor());
+        Money inHand = money(f.spendableNowMinor()).minus(money(f.taxPotMinor()));
         Money now = free.min(inHand);
         if (now.compareTo(free) < 0) {
             why.add(new Line("Until it arrives, only what is in your accounts can be spent", view(now.minus(free)), null));

@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
 import { api, MemberView } from "@/lib/api";
 import { Buckets, core, day } from "@/lib/live";
@@ -99,6 +100,9 @@ export default function IncomeBillsPage() {
         ))}
       </section>
       <IncomeAddForm parents={parents} title="Add income" quiet onAdded={() => done("The income is added.")} />
+      <p className="muted">
+        Freelance or commission pay that tax isn&apos;t taken out of? <Link href="/parent/plan/tax" className="link">Keep a share for tax ›</Link>
+      </p>
 
       <h2>Big regular bills</h2>
       {bills.length === 0 && <p className="empty">No bills yet.</p>}

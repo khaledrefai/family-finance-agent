@@ -110,6 +110,7 @@ export default function PlanPage() {
           <Link href="/parent/plan/goals" className="row calc-link"><span>Family goals <span className="muted">· amount, date, add or remove</span></span><span aria-hidden="true">›</span></Link>
           <Link href="/parent/money/budgets/change" className="row calc-link"><span>Budgets and pocket money</span><span aria-hidden="true">›</span></Link>
           <Link href="/parent/plan/income-bills" className="row calc-link"><span>Income and bills</span><span aria-hidden="true">›</span></Link>
+          <Link href="/parent/plan/tax" className="row calc-link"><span>Tax pot <span className="muted">· pay tax isn&apos;t taken out of</span></span><span aria-hidden="true">›</span></Link>
           <Link href="/parent/plan/buckets" className="row calc-link"><span>Money buckets <span className="muted">· the split</span></span><span aria-hidden="true">›</span></Link>
         </div>
       </section>
