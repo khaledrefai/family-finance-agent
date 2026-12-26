@@ -54,17 +54,38 @@ export function AgentChat({
     input.current?.focus();
   });
   const mic = voice === "on" && v.canListen;
+  // "Clear chat" starts again: the messages on screen go (the button waits while an answer is on its way).
+  // The agent reads each message on its own (no earlier turns are sent), so the next message starts fresh too.
+  // Payments, rules and requests already saved stay saved: clearing only tidies the screen.
+  const round = useRef(0);
+  const [cleared, setCleared] = useState(false);
+
+  function clear() {
+    round.current += 1;
+    if (v.listening) v.stop();
+    if (v.speaking) v.stopSpeaking();
+    spokenText.current = null;
+    setCheckHeard(false);
+    setTurns([]);
+    setText("");
+    setBusy(false);
+    setCleared(true);
+    input.current?.focus();
+  }
 
   async function send(message: string) {
     if (!message.trim() || busy) return;
     const fromVoice = spokenText.current !== null && message === text;
     spokenText.current = null;
     setCheckHeard(false);
+    setCleared(false);
+    const mine = round.current;
     setBusy(true);
     setTurns((t) => [...t, { from: "me", text: message }]);
     setText("");
     try {
       const res = await agent.chat(message);
+      if (mine !== round.current) return;
       // A rule the Gatekeeper drafted, from the answer or from the step that drafted it
       const label = [res.reply, ...(res.steps ?? []).map((s) => s.result)].map((t) => t.match(DRAFTED)?.[1]).find(Boolean);
       const draft = label ? (await rulesApi.list().catch(() => [])).find((r) => r.status === "DRAFT" && r.label === label) : undefined;
@@ -76,9 +97,9 @@ export function AgentChat({
       if (fromVoice) v.speak(res.reply);
       onReply?.();
     } catch (err) {
-      setTurns((t) => [...t, { from: "agent", text: `That didn't send. ${(err as Error).message}` }]);
+      if (mine === round.current) setTurns((t) => [...t, { from: "agent", text: `That didn't send. ${(err as Error).message}` }]);
     } finally {
-      setBusy(false);
+      if (mine === round.current) setBusy(false);
     }
   }
 
@@ -108,7 +129,18 @@ export function AgentChat({
 
   return (
     <section className="panel chat" aria-label={title}>
-      <strong>{title}</strong>
+      <div className="chat-head">
+        <strong>{title}</strong>
+        {turns.length > 0 && (
+          // Waits while an answer is on its way, so a payment's Undo is never cleared before it shows
+          <button type="button" className="quiet chat-clear" onClick={clear} disabled={busy}>Clear chat</button>
+        )}
+      </div>
+      {cleared && turns.length === 0 && (
+        <p className="muted chat-cleared" role="status">
+          Chat cleared. You can start again. Anything already saved, like a payment, stays saved.
+        </p>
+      )}
       <div className="turns" aria-live="polite">
         {intro && turns.length === 0 && <p className="turn-agent">{intro}</p>}
         {turns.map((t, i) =>
