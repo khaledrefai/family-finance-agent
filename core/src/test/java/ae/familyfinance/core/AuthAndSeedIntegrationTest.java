@@ -66,6 +66,7 @@ class AuthAndSeedIntegrationTest extends PostgresIntegrationTest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.displayName").value("Adam"))
                 .andExpect(jsonPath("$.ageBand").value("CHILD_6_9"))
-                .andExpect(jsonPath("$.currency").value("AED"));
+                .andExpect(jsonPath("$.currency").value("AED"))
+                .andExpect(jsonPath("$.plan").value("PLUS")); // the demo family always shows Family Plus
     }
 }

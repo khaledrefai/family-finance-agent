@@ -18,6 +18,7 @@ export interface Me {
   setupDone: boolean; // false while a new family is still going through /setup
   demo: boolean; // the seeded demo family: only it ever sees the sample figures in lib/sample.ts
   feedbackAdmin?: boolean; // the app owner (FEEDBACK_ADMINS): can open the feedback results
+  plan?: "FREE" | "PLUS"; // Family Plus brings voice chat; the demo family is always PLUS
 }
 
 export interface SpendingRequest {

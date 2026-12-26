@@ -28,6 +28,10 @@ public class Family {
     @Column(nullable = false, length = 2)
     private String country;
 
+    /** FREE or PLUS (Family Plus). Set by the app owner with ./deploy.sh plan, never by the app. */
+    @Column(nullable = false, length = 8, insertable = false, updatable = false)
+    private String plan;
+
     @Column(name = "is_demo", nullable = false)
     private boolean demo;
 
@@ -46,6 +50,8 @@ public class Family {
     /** ISO 3166 alpha-2, "AE" by default. See {@link Countries}. */
     public String getCountry() { return country; }
     public boolean isDemo() { return demo; }
+    /** Family Plus: the demo family always is, so the demo shows what Plus brings. */
+    public boolean isPlus() { return demo || "PLUS".equals(plan); }
     /** The demo family is always set up: a reseed recreates its row without the date. */
     public boolean isSetupDone() { return demo || setupDoneAt != null; }
 }
