@@ -49,7 +49,7 @@ public class FamilyController {
     public record MeResponse(UUID memberId, String displayName, Role role, AgeBand ageBand,
                              UUID familyId, String familyName, String currency, String country, boolean uaeFeatures,
                              boolean setupDone, boolean demo,
-                             boolean feedbackAdmin) {
+                             boolean feedbackAdmin, String plan) {
     }
 
     public record MemberView(UUID id, String displayName, Role role, AgeBand ageBand) {
@@ -63,7 +63,7 @@ public class FamilyController {
         return new MeResponse(m.getId(), m.getDisplayName(), m.getRole(), m.getAgeBand(),
                 f.getId(), f.getName(), f.getCurrency(), f.getCountry().trim(),
                 Countries.uaeFeatures(f.getCountry().trim(), f.getCurrency().trim()), f.isSetupDone(), f.isDemo(),
-                feedback.isAdmin(current));
+                feedback.isAdmin(current), f.isPlus() ? "PLUS" : "FREE");
     }
 
     /** Everyone in the family can see who is in it; only names, roles and age bands are shown. */

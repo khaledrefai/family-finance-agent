@@ -1,8 +1,9 @@
 "use client";
 
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { agent, AgentStep } from "@/lib/api";
 import { core, rulesApi } from "@/lib/live";
+import { useVoice } from "./voice";
 
 interface Turn {
   from: "me" | "agent";
@@ -20,6 +21,7 @@ const DRAFTED = /I've written this down as a rule: "([^"]+)"/;
 
 // A small chat box that talks to the agent service. Used by both the child and parent pages.
 // `source` is a line shown under each agent answer, e.g. where its numbers came from.
+// `voice`: "on" adds the mic (Family Plus), "locked" says voice comes with Family Plus, left out means no voice at all.
 export function AgentChat({
   title,
   placeholder,
@@ -27,6 +29,7 @@ export function AgentChat({
   intro,
   source,
   onReply,
+  voice,
 }: {
   title: string;
   placeholder: string;
@@ -34,13 +37,29 @@ export function AgentChat({
   intro?: string | null;
   source?: string;
   onReply?: () => void;
+  voice?: "on" | "locked";
 }) {
   const [text, setText] = useState("");
   const [turns, setTurns] = useState<Turn[]>([]);
   const [busy, setBusy] = useState(false);
+  // What the mic heard waits in the box: a misheard amount would record the wrong payment, so the parent checks it
+  // and taps Send. Only the answer to a spoken message is read aloud.
+  const [checkHeard, setCheckHeard] = useState(false);
+  const spokenText = useRef<string | null>(null);
+  const input = useRef<HTMLInputElement>(null);
+  const v = useVoice((words) => {
+    setText(words);
+    spokenText.current = words;
+    setCheckHeard(true);
+    input.current?.focus();
+  });
+  const mic = voice === "on" && v.canListen;
 
   async function send(message: string) {
     if (!message.trim() || busy) return;
+    const fromVoice = spokenText.current !== null && message === text;
+    spokenText.current = null;
+    setCheckHeard(false);
     setBusy(true);
     setTurns((t) => [...t, { from: "me", text: message }]);
     setText("");
@@ -54,6 +73,7 @@ export function AgentChat({
         from: "agent", text: res.reply, rule: draft && { id: draft.id, state: "draft" }, steps: res.steps, planned: res.planned,
         recorded: ids.length ? { ids, state: "saved" } : undefined,
       }]);
+      if (fromVoice) v.speak(res.reply);
       onReply?.();
     } catch (err) {
       setTurns((t) => [...t, { from: "agent", text: `That didn't send. ${(err as Error).message}` }]);
@@ -132,10 +152,49 @@ export function AgentChat({
           send(text);
         }}
       >
-        <input aria-label={title} placeholder={placeholder} value={text} onChange={(e) => setText(e.target.value)} />
-        <button type="submit" disabled={busy}>Send</button>
+        <input ref={input} aria-label={title} placeholder={v.listening ? "Listening…" : placeholder}
+          value={v.listening ? v.heard : text} readOnly={v.listening}
+          onChange={(e) => { setText(e.target.value); if (!e.target.value) setCheckHeard(false); }} />
+        {mic && (
+          <button type="button" className={v.listening ? "mic on" : "mic quiet"} disabled={busy}
+            aria-pressed={v.listening} aria-label={v.listening ? "Stop listening" : "Speak instead of typing"}
+            onClick={() => (v.listening ? v.stop() : v.start())}>
+            <MicIcon />
+          </button>
+        )}
+        <button type="submit" disabled={busy || v.listening}>Send</button>
       </form>
+      {mic && (v.error || checkHeard || v.listening || v.speaking) && (
+        <p className="voice-note" role="status">
+          {v.listening ? "Listening. Say it like you'd type it, then pause."
+            : v.error ? v.error
+            : v.speaking ? <>Reading the answer aloud. <button type="button" className="link-button" onClick={v.stopSpeaking}>Stop</button></>
+            : <>I heard: <b>&ldquo;{text}&rdquo;</b>. Check it, especially the amount, then tap Send. You can fix it in the box.</>}
+        </p>
+      )}
+      {mic && v.canSpeak && (
+        <label className="voice-toggle">
+          <input type="checkbox" checked={v.speakAnswers} onChange={(e) => v.setSpeakAnswers(e.target.checked)} />
+          Read answers to spoken messages aloud
+        </label>
+      )}
+      {voice === "on" && !v.canListen && (
+        <p className="voice-note">Voice chat needs Chrome, Edge or Safari. You can still type here.</p>
+      )}
+      {voice === "locked" && (
+        <p className="voice-note">Talk instead of typing with Family Plus voice chat.</p>
+      )}
     </section>
+  );
+}
+
+function MicIcon() {
+  return (
+    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round"
+      strokeLinejoin="round" aria-hidden="true">
+      <rect x="9" y="3" width="6" height="11" rx="3" />
+      <path d="M5 11a7 7 0 0 0 14 0M12 18v3" />
+    </svg>
   );
 }
 

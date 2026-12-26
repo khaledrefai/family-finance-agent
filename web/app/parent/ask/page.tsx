@@ -30,6 +30,7 @@ export default function ChatPage() {
         title="Chat with the accountant"
         placeholder={`I bought groceries for ${cur()} 400`}
         source="Totals are worked out exactly by the app, not guessed by the AI."
+        voice={me.plan === "PLUS" ? "on" : "locked"}
         suggestions={[
           `I bought groceries for ${cur()} 400`,
           ...members.filter((m) => m.role === "CHILD").map((m) => `Where did ${m.displayName}'s money go this month?`),
@@ -50,6 +51,13 @@ export default function ChatPage() {
           A payment you tell me is recorded straight away and counts toward this month&apos;s budget. Wrong card or
           amount? Tap Undo under it. Rules and plans come back as drafts, and nothing changes until you confirm them.
         </p>
+        {me.plan === "PLUS" && (
+          <p className="muted" style={{ fontSize: 13, margin: 0 }}>
+            <b>Voice chat (Family Plus):</b> tap the mic and say it out loud. Your browser&apos;s speech service turns it
+            into words (Google in Chrome, Microsoft in Edge, Apple in Safari); the app only gets the words, never a recording. What I heard
+            waits in the box so you can check the amount before you send.
+          </p>
+        )}
         <p className="muted" style={{ fontSize: 13, margin: 0 }}>
           The coach picks which agents and tools to use for each question. Open &quot;How I worked this out&quot; under an
           answer, or see <Link href="/parent/agents" className="link">what the agents did</Link>.
