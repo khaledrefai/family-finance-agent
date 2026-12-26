@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
+import { cur } from "@/lib/api";
 import { day } from "@/lib/live";
 import { MAX_TAX_PCT, TaxIncome, TaxView, taxApi } from "@/lib/tax";
 import { Back, Loading, Masthead, TRUST } from "../../../ui";
@@ -237,7 +238,7 @@ function PayForm({ onPay }: { onPay: (b: { amount: string; paidOn: string; note?
     <form className="panel setup-form" onSubmit={submit}>
       <div className="two">
         <label>
-          Amount paid
+          Amount paid ({cur()})
           <input inputMode="decimal" value={f.amount} onChange={(e) => setF({ ...f, amount: e.target.value })} maxLength={14} required />
         </label>
         <label>

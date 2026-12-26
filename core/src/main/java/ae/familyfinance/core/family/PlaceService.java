@@ -92,7 +92,8 @@ public class PlaceService {
             new Columns("fresh_start", DIRECT, List.of(),
                     List.of("money_now_minor", "unplaced_minor", "must_pay_minor", "left_minor")),
             new Columns("fresh_start_line", "fresh_start_id IN (SELECT id FROM fresh_start WHERE family_id = :family)",
-                    List.of(), List.of("amount_minor")));
+                    List.of(), List.of("amount_minor")),
+            new Columns("tax_payment", DIRECT, List.of("amount_minor"), List.of()));
 
     /** Tables with their own currency column for the family's rows. */
     private static final List<String> CURRENCY_TABLES = List.of("ledger_transaction", "commitment", "income", "budget",
