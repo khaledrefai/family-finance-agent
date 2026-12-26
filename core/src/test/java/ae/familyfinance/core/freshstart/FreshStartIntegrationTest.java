@@ -142,8 +142,16 @@ class FreshStartIntegrationTest extends PostgresIntegrationTest {
         JsonNode cf = read(mvc.perform(get("/api/plan/cashflow").header("Authorization", t)).andExpect(status().isOk()));
         assertThat(cf.at("/untilNextIncome/payPending/0/incomeId").asText()).isEqualTo(salary);
         assertThat(cf.at("/untilNextIncome/payPending/0/amount/minor").asLong()).isEqualTo(2_000_000);
-        long pending = cf.at("/untilNextIncome/free/minor").asLong();
+        long pending = cf.at("/untilNextIncome/freeAfterPay/minor").asLong();
         assertThat(pending).isEqualTo(200_000 + 2_000_000 - 900_000);
+        // What can be spent now is only what is really there
+        assertThat(cf.at("/untilNextIncome/free/minor").asLong()).isEqualTo(200_000);
+
+        // "Can we afford it?" for AED 2,500: only the AED 2,000 there counts, and it says when the salary lands
+        JsonNode a = read(postJson("/api/requests/assess", t, "{\"amount\":\"2500\"}").andExpect(status().isOk()));
+        assertThat(a.get("verdict").asText()).isEqualTo("DOES_NOT_FIT");
+        assertThat(a.at("/freeUntilPay/minor").asLong()).isEqualTo(200_000);
+        assertThat(a.get("facts").toString()).contains("isn't in the account yet", "Once Salary is in");
 
         // Start over says the same, and adds the pay on its way
         String counts = "{\"accounts\":[{\"accountId\":\"%s\",\"balance\":\"2,000\"}]}".formatted(bank);

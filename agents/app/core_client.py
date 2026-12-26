@@ -226,11 +226,30 @@ class Section(BaseModel):
     lines: list[PlanLine]
 
 
+class PayPending(BaseModel):
+    """Pay that has come but isn't in the typed balance yet."""
+    name: str
+    on: date
+    amount: MoneyView
+
+
 class UntilNextIncome(BaseModel):
     nextIncomeOn: date | None = None
     nextIncomeLabel: str | None = None
-    free: MoneyView
+    free: MoneyView  # what can be spent now: never more than what is in the accounts while pay is pending
     why: list[PlanLine]
+    payPending: list[PayPending] = []
+    freeAfterPay: MoneyView | None = None  # free until the next pay once the pending pay lands
+
+
+def pay_pending_text(u: UntilNextIncome) -> str | None:
+    """One sentence on pay that hasn't landed yet, in the core's numbers, or None."""
+    if not u.payPending or u.freeAfterPay is None:
+        return None
+    p = u.payPending[0]
+    until = f" until {u.nextIncomeLabel or 'pay day'} on {u.nextIncomeOn.strftime('%d %b')}" if u.nextIncomeOn else ""
+    return (f"{p.name} of {p.amount.text} ({p.on.strftime('%d %b')}) is not in the account yet, so only {u.free.text} "
+            f"can be spent now. Once it is in, {u.freeAfterPay.text} is free{until}.")
 
 
 class Upcoming(BaseModel):

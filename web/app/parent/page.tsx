@@ -123,6 +123,8 @@ export default function TodayPage() {
   const needsYou = pending.length + alerts.length;
   // Without a bank balance typed in, "free until pay day" would only count bills against nothing, so it goes
   // below zero. Then Today leads with the month and asks for the balance instead.
+  const afterPay = cashflow?.untilNextIncome?.freeAfterPay ?? null;
+  const pendingPay = cashflow?.untilNextIncome?.payPending?.[0] ?? null;
   const noBalance = accountsLive && !accounts.some((a) => a.kind === "BANK" || a.kind === "CASH");
 
   return (
@@ -160,11 +162,25 @@ export default function TodayPage() {
           </>
         ) : (
           <>
-            <p className="hero-label">Free to spend until pay day</p>
-            <p className="hero-amount"><span className="cur">AED</span>{plain(monthly.freeUntilPaydayMinor)}</p>
-            <p className="hero-sub">
-              {monthly.payday ? `Pay day is ${monthly.payday}. ` : ""}After bills, budgets and what is set aside for the big ones.
-            </p>
+            {afterPay && pendingPay ? (
+              <>
+                {/* Pay that hasn't landed can't be spent: the big number is what is really there now */}
+                <p className="hero-label">Free to spend now</p>
+                <p className="hero-amount"><span className="cur">AED</span>{plain(monthly.freeUntilPaydayMinor)}</p>
+                <p className="hero-sub">
+                  {pendingPay.name} isn&apos;t in your account yet. Once it is, about {afterPay.text} is free
+                  {monthly.payday ? ` until pay day on ${monthly.payday}` : ""}.
+                </p>
+              </>
+            ) : (
+              <>
+                <p className="hero-label">Free to spend until pay day</p>
+                <p className="hero-amount"><span className="cur">AED</span>{plain(monthly.freeUntilPaydayMinor)}</p>
+                <p className="hero-sub">
+                  {monthly.payday ? `Pay day is ${monthly.payday}. ` : ""}After bills, budgets and what is set aside for the big ones.
+                </p>
+              </>
+            )}
           </>
         )}
         {!freshPlan && <button type="button" className="hero-link text" onClick={() => setFreeWhy(true)}>What does free mean?</button>}
@@ -355,6 +371,7 @@ export default function TodayPage() {
               rows: [
                 ...cashflow.untilNextIncome.why.map((l) => ({ label: l.label, value: l.amount.text })),
                 { label: "Free to spend now", value: aed(monthly.freeUntilPaydayMinor), good: monthly.freeUntilPaydayMinor >= 0, over: monthly.freeUntilPaydayMinor < 0 },
+                ...(afterPay && pendingPay ? [{ label: `Free once ${pendingPay.name} is in`, value: afterPay.text }] : []),
               ],
             }] : []),
           ]}

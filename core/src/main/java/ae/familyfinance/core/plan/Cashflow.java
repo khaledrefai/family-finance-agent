@@ -44,11 +44,16 @@ public record Cashflow(
     }
 
     /** "Free until pay day": money you can use now, minus everything that has to be paid before the next pay. */
+    /**
+     * {@code free} is what can be spent now. While a pay that has come isn't in the balance yet ({@code payPending}),
+     * it is never more than the money really in the accounts; {@code freeAfterPay} is then what is free until the next
+     * pay day once that pay lands (null when nothing is pending). Approvals and alerts use {@code free}.
+     */
     public record UntilNextIncome(LocalDate nextIncomeOn, String nextIncomeLabel, MoneyView free, List<Line> why,
-                                  List<PayPending> payPending) {
+                                  List<PayPending> payPending, MoneyView freeAfterPay) {
 
         public UntilNextIncome(LocalDate nextIncomeOn, String nextIncomeLabel, MoneyView free, List<Line> why) {
-            this(nextIncomeOn, nextIncomeLabel, free, why, List.of());
+            this(nextIncomeOn, nextIncomeLabel, free, why, List.of(), null);
         }
     }
 

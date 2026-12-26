@@ -33,7 +33,7 @@ from dataclasses import dataclass, field
 
 from . import bookkeeper, calculator, documents, gatekeeper, meals, outings, payments, planner, rules, shopper
 from .cache import TtlCache, key_of
-from .core_client import CoreClient, CoreError, Me, Role
+from .core_client import CoreClient, CoreError, Me, Role, pay_pending_text
 from .guard import OFF_TOPIC, SCOPE_RULE, check_reply, fence, off_topic_reply
 from .llm import Llm, enabled, llm as default_llm, numbers_ok
 from .settings import settings
@@ -217,6 +217,9 @@ def money_facts(core: CoreClient) -> str:
     if until.nextIncomeOn:
         lines.append(f"Free until the next pay ({until.nextIncomeLabel or 'pay day'}, "
                      f"{until.nextIncomeOn.strftime('%d %b')}): {until.free.text}.")
+    pending = pay_pending_text(until)
+    if pending:
+        lines.append(pending)
     for u in c.upcoming[:5]:
         state = {"FROM_PAY": "paid from this month's money", "RESERVED": "money already put aside",
                  "SHORT": f"reserve short by {u.shortBy.text}" if u.shortBy else "reserve short"}.get(u.state, u.state)
