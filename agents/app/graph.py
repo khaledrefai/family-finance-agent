@@ -65,12 +65,12 @@ _KEYWORDS: list[tuple[Agent, tuple[str, ...]]] = [
 # Shown until each agent is built. No week numbers: these lines can appear in the demo video.
 _PLACEHOLDER = {
     Agent.BOOKKEEPER: "Upload a receipt or a statement in Money, Uploads. I'll read it and show you a draft to confirm.",
-    Agent.GATEKEEPER: "Tell me what it costs, like \"can I buy headphones for AED 300?\", and I'll check it. "
+    Agent.GATEKEEPER: "Tell me what it costs, like \"can I buy headphones for 300?\", and I'll check it. "
                       "Parents can also write a family rule, like \"no peanuts for Adam\".",
     Agent.SHOPPER: "Tell me what you'd like to buy, like \"wireless headphones\" or \"Sony WH-CH720N\", "
                    "and I'll compare the shops' prices.",
     Agent.COACH: "Savings challenges and lessons aren't ready yet. They're coming soon.",
-    Agent.PLANNER: "Ask me to make this month's plan, or try a what-if like \"AED 1,000 a month at 5% for 10 years\".",
+    Agent.PLANNER: "Ask me to make this month's plan, or try a what-if like \"1,000 a month at 5% for 10 years\".",
 }
 
 

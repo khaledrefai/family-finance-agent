@@ -4,6 +4,7 @@ import { useState } from "react";
 import { core, dayMonth, dayTime, Gold, goldApi, Purity, sampleGold, useLive } from "@/lib/live";
 import { Back, Loading, Masthead, SampleNote, TRUST } from "../../../ui";
 import { useSession } from "../../../use-session";
+import { cur, uaeFeatures } from "@/lib/api";
 
 // Saving in gold: the parents log each purchase, and the engine values the grams at today's price for their
 // purity (GET /api/gold). The app records gold the family already has; it never suggests buying it.
@@ -68,6 +69,8 @@ export default function GoldPage() {
     }
   }
 
+  // The daily gold price is a UAE dirham price: a family counting in another currency types its own first
+  const needPrice = !uaeFeatures() && !live;
   const shown = gold.prices.filter((p) => p.purity !== "18K" || gold.grams.some((g) => g.purity === "18K"));
 
   return (
@@ -75,7 +78,15 @@ export default function GoldPage() {
       <Back href="/parent/money/accounts" label="Accounts" />
       <Masthead title="Gold" sub="Savings the family keeps as gold" />
 
-      <section className="card strong" style={{ display: "grid", gap: 6 }}>
+      {needPrice && (
+        <section className="card" style={{ display: "grid", gap: 6 }}>
+          <p className="card-title">Type today&apos;s gold price</p>
+          <p className="muted">The daily gold price in the app is a UAE dirham price. Type the price per gram in {cur()} for
+            each purity (24K, 22K, 21K and 18K) from your gold shop, and your gold is valued at it.</p>
+        </section>
+      )}
+
+      {!needPrice && <section className="card strong" style={{ display: "grid", gap: 6 }}>
         <p className="muted">Worth today</p>
         <p className="big">{gold.value.text}</p>
         <p style={{ fontSize: 14 }}>
@@ -90,9 +101,9 @@ export default function GoldPage() {
         {live && !pricing && (
           <button type="button" className="quiet" onClick={() => setPricing(true)} style={{ justifySelf: "start" }}>Type today's price from the shop</button>
         )}
-      </section>
+      </section>}
 
-      {pricing && (
+      {(pricing || needPrice) && (
         <form className="panel" onSubmit={savePrice}>
           <strong>Today's price per gram</strong>
           <div className="chips" role="group" aria-label="Purity">
@@ -101,14 +112,14 @@ export default function GoldPage() {
             ))}
           </div>
           <label>
-            AED a gram for {purity}
+            {cur()} a gram for {purity}
             <input inputMode="decimal" value={price} onChange={(e) => setPrice(e.target.value)} placeholder="320.50" required />
           </label>
           <button type="submit">Use this price</button>
         </form>
       )}
 
-      {gold.byGoal.length > 0 && (
+      {!needPrice && gold.byGoal.length > 0 && (
         <section className="card">
           <p className="card-title" style={{ marginBottom: 4 }}>By goal</p>
           {gold.byGoal.map((g) => (
@@ -119,7 +130,7 @@ export default function GoldPage() {
 
       <section className="stack" style={{ gap: 10 }}>
         <h2 className="first">What you have logged</h2>
-        {gold.holdings.map((p) => (
+        {!needPrice && gold.holdings.map((p) => (
           <article key={p.id} className="card" style={{ display: "grid", gap: 6 }}>
             <div className="row" style={{ padding: 0 }}>
               <b style={{ fontWeight: 600 }}>{p.description}</b>
@@ -156,7 +167,7 @@ export default function GoldPage() {
             </div>
           </div>
           <label>
-            Price paid, AED
+            Price paid, {cur()}
             <input inputMode="decimal" placeholder="3,200" required {...field("paid")} />
           </label>
           <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 10 }}>
@@ -190,7 +201,7 @@ export default function GoldPage() {
       {!logging && error && <p className="error" role="alert">{error}</p>}
       {said && <p className="muted" role="status">{said}</p>}
       <p className="trust">{TRUST} The app records gold you already have. It never tells you to buy it.</p>
-      <SampleNote live={live} />
+      {!needPrice && <SampleNote live={live} />}
     </div>
   );
 }

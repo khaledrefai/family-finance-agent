@@ -3,8 +3,8 @@
 import { useEffect, useState } from "react";
 import { askOutings, OutingOption, OutingPlan, OutingsBoard, outingsApi, When } from "@/lib/outings";
 import { useLiveEvents } from "@/lib/live-stream";
-import { Back, Loading, Masthead, TRUST, WhySheet } from "../../../ui";
-import { useSession } from "../../../use-session";
+import { Back, Loading, Masthead, TRUST, WhySheet, UaeOnlyNote } from "../../../ui";
+import { useSession, useUaeFeatures } from "../../../use-session";
 
 // Family outings that fit the fun budget. The top card says where entertainment stands this month. A parent picks
 // the month and says what the family would like (or taps a chip); the Planner reads it and the core plans: each
@@ -24,6 +24,13 @@ const DAY = new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "short", t
 const TIME = new Intl.DateTimeFormat("en-GB", { hour: "2-digit", minute: "2-digit", day: "numeric", month: "short", timeZone: "Asia/Dubai" });
 
 export default function OutingsPage() {
+  // Family outings only works for UAE families paying in dirhams
+  const uae = useUaeFeatures();
+  if (!uae) return <div className="stack"><Back href="/parent/plan" label="Plan" /><UaeOnlyNote what="Family outings" why="The outings and events are places in the UAE, priced in dirhams." /></div>;
+  return <OutingsPageLive />;
+}
+
+function OutingsPageLive() {
   const { me } = useSession("PARENT");
   const [board, setBoard] = useState<OutingsBoard | null>(null);
   const [when, setWhen] = useState<When | null>(null);

@@ -5,6 +5,7 @@ import { Suspense, useEffect, useRef, useState } from "react";
 import { Calculator, calculatorApi, CalculatorAsk, YearLine } from "@/lib/calculator";
 import { Back, Loading, Masthead, TRUST } from "../../../ui";
 import { useSession } from "../../../use-session";
+import { cur } from "@/lib/api";
 
 // The long-term savings calculator: what a starting amount plus the same amount each month could come to after
 // 1, 5 and 10 years at a rate the parent picks, next to the same money kept as cash. It opens from the Set aside
@@ -98,16 +99,16 @@ function CalculatorScreen() {
 
       <section className="card calc-form">
         <label>
-          Already saved (AED)
+          Already saved ({cur()})
           <input inputMode="decimal" value={start} onChange={(e) => setStart(e.target.value)} placeholder="0" />
         </label>
         <label>
-          Each month (AED)
+          Each month ({cur()})
           <input inputMode="decimal" value={monthly} onChange={(e) => setMonthly(e.target.value)} placeholder="1000" />
         </label>
         {result?.from === "GOAL" && (
           <label>
-            Target (AED)
+            Target ({cur()})
             <input inputMode="decimal" value={target} onChange={(e) => setTarget(e.target.value)} />
           </label>
         )}

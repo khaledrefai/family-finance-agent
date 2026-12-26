@@ -7,6 +7,7 @@ import { changeApi, setupApi, typed } from "@/lib/setup";
 import { RemoveButton, today } from "../../../plan-forms";
 import { Back, Loading, Masthead, TRUST } from "../../../ui";
 import { useSession } from "../../../use-session";
+import { cur } from "@/lib/api";
 
 // Family goals after setup: change a goal's name, amount or date, drop one, or add a new one. A goal's pace (how much
 // a month) is picked on the Plan tab, from the engine's options. Each change is a parent's tap; agents can't do it.
@@ -117,7 +118,7 @@ function GoalForm({ goal, onSaved, onCancel, onRemove, removeQuestion }: {
           <input value={f.name} onChange={(e) => setF({ ...f, name: e.target.value })} maxLength={120} placeholder="Summer trip" required />
         </label>
         <label>
-          Amount (AED)
+          Amount ({cur()})
           <input inputMode="decimal" value={f.target} onChange={(e) => setF({ ...f, target: e.target.value })} maxLength={14} placeholder="12,000" required />
         </label>
       </div>

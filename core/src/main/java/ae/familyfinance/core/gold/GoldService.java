@@ -114,6 +114,11 @@ public class GoldService {
     /** The family's gold at today's price, for the wealth view. */
     @Transactional(readOnly = true)
     public Total total(UUID family, String cur) {
+        boolean any = db.sql("SELECT EXISTS (SELECT 1 FROM gold_holding WHERE family_id = ? AND status = 'ACTIVE')")
+                .param(family).query(Boolean.class).single();
+        if (!any && pricesFound(family, cur).size() < GoldEngine.PURITIES.size()) {
+            return new Total(Money.zero(cur), LocalDate.now(clock), false); // no gold, and no price in this currency
+        }
         Map<String, Price> prices = prices(family, cur);
         Money value = Money.zero(cur);
         List<HoldingView> holdings = holdings(family, cur, perGram(prices));
@@ -191,12 +196,26 @@ public class GoldService {
                 """).params(me.familyId(), purity, perGram.minor(), cur, OffsetDateTime.now(clock),
                         cut("Typed in by " + name, 120))
                 .update();
-        return prices(me.familyId(), cur).get(purity);
+        return pricesFound(me.familyId(), cur).get(purity);
     }
 
     // ------------------------------------------------------------------ queries
 
     Map<String, Price> prices(UUID family, String cur) {
+        Map<String, Price> out = pricesFound(family, cur);
+        if (out.size() < GoldEngine.PURITIES.size()) {
+            if (!"AED".equals(cur)) {
+                // The daily price is a UAE dirham price: a family counting in another currency types its own
+                List<String> missing = GoldEngine.PURITIES.stream().filter(p -> !out.containsKey(p)).toList();
+                throw new ApiException(HttpStatus.CONFLICT, "The daily gold price is in UAE dirhams. Type today's price per gram in "
+                        + cur + " for " + String.join(", ", missing));
+            }
+            throw new ApiException(HttpStatus.SERVICE_UNAVAILABLE, "The gold price isn't set up yet");
+        }
+        return out;
+    }
+
+    private Map<String, Price> pricesFound(UUID family, String cur) {
         Map<String, Price> out = new LinkedHashMap<>();
         for (String p : GoldEngine.PURITIES) {
             db.sql("""
@@ -207,9 +226,6 @@ public class GoldService {
                     .query((rs, n) -> new Price(p, MoneyView.of(new Money(rs.getLong(1), cur)),
                             rs.getObject(2, OffsetDateTime.class), rs.getString(3), rs.getBoolean(4), rs.getBoolean(5)))
                     .optional().ifPresent(price -> out.put(p, price));
-        }
-        if (out.size() < GoldEngine.PURITIES.size()) {
-            throw new ApiException(HttpStatus.SERVICE_UNAVAILABLE, "The gold price isn't set up yet");
         }
         return out;
     }

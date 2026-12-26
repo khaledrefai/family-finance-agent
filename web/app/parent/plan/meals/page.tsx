@@ -4,8 +4,8 @@ import Link from "next/link";
 import { useEffect, useState } from "react";
 import { askFor, askMeals, MealPlan, MealsBoard, mealsApi, Night, PlanAsk, ShoppingLine } from "@/lib/meals";
 import { useLiveEvents } from "@/lib/live-stream";
-import { Back, Loading, Masthead, TRUST, WhySheet } from "../../../ui";
-import { useSession } from "../../../use-session";
+import { Back, Loading, Masthead, TRUST, WhySheet, UaeOnlyNote } from "../../../ui";
+import { useSession, useUaeFeatures } from "../../../use-session";
 
 // The week's dinners and the shopping list. A parent marks the busy nights (delivery) and says what the family would
 // like; the Planner reads it and the core plans: dinners that suit everyone (allergy rules, vegetarian, dislikes),
@@ -33,6 +33,13 @@ const AISLE: Record<ShoppingLine["aisle"], string> = {
 const DAY = new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "short", timeZone: "Asia/Dubai" });
 
 export default function MealsPage() {
+  // Weekly dinners only works for UAE families paying in dirhams
+  const uae = useUaeFeatures();
+  if (!uae) return <div className="stack"><Back href="/parent/plan" label="Plan" /><UaeOnlyNote what="Weekly dinners" why="The dinners and the shopping list are priced at UAE supermarkets, in dirhams." /></div>;
+  return <MealsPageLive />;
+}
+
+function MealsPageLive() {
   const { me } = useSession("PARENT");
   const [board, setBoard] = useState<MealsBoard | null>(null);
   const [busy, setBusy] = useState<string[]>([]);

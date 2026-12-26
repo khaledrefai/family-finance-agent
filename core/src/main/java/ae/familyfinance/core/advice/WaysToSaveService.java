@@ -12,6 +12,7 @@ import ae.familyfinance.core.budgets.BudgetService;
 import ae.familyfinance.core.common.ApiException;
 import ae.familyfinance.core.documents.FindingService;
 import ae.familyfinance.core.money.Money;
+import ae.familyfinance.core.family.UaeOnly;
 import ae.familyfinance.core.outings.OutingEngine;
 import ae.familyfinance.core.outings.OutingsService;
 import ae.familyfinance.core.plan.CashflowEngine.CommitmentFact;
@@ -59,9 +60,11 @@ public class WaysToSaveService {
     private final FindingService findings;
     private final OutingsService outings;
     private final JdbcClient db;
+    private final UaeOnly uae;
 
     public WaysToSaveService(MoneyFacts moneyFacts, BudgetService budgets, FindingService findings, OutingsService outings,
-                             JdbcClient db) {
+                             JdbcClient db, UaeOnly uae) {
+        this.uae = uae;
         this.moneyFacts = moneyFacts;
         this.budgets = budgets;
         this.findings = findings;
@@ -198,7 +201,7 @@ public class WaysToSaveService {
         BudgetEngine.Line fun = budgets.month(family).lines().stream()
                 .filter(l -> "ENTERTAINMENT".equals(l.category())).findFirst().orElse(null);
         Outings outings = null;
-        if (fun != null) {
+        if (fun != null && uae.applies(family)) {
             // The outings planner's own plan for next month: what the tip can point to (week 7)
             OutingEngine.Plan next = this.outings.suggestNextMonth(family);
             outings = new Outings(fun.limit().minor(), fun.usual() == null ? null : fun.usual().minor(),

@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useEffect, useState } from "react";
-import { aed } from "@/lib/api";
+import { aed, cur } from "@/lib/api";
 import { advice, BudgetMonth, useLive } from "@/lib/live";
 import { MealsBoard, mealsApi } from "@/lib/meals";
 import { budgets } from "@/lib/sample";
@@ -42,7 +42,7 @@ export default function BudgetsPage() {
         {live && month?.alerts.map((b) => (
           <p key={b.category} className={b.state === "OVER" ? "over" : undefined} style={{ fontSize: 14, margin: "6px 0 0" }}>{b.alert}</p>
         ))}
-        <p className="trust" style={{ marginTop: 6 }}>All amounts in AED, from receipts, statements and payments you added.</p>
+        <p className="trust" style={{ marginTop: 6 }}>All amounts in {cur()}, from receipts, statements and payments you added.</p>
       </section>
 
       {meals && <FoodWeek meals={meals} />}

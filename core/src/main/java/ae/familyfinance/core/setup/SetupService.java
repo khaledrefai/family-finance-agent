@@ -3,6 +3,7 @@ package ae.familyfinance.core.setup;
 import ae.familyfinance.core.auth.CurrentMember;
 import ae.familyfinance.core.common.ApiException;
 import ae.familyfinance.core.family.AgeBand;
+import ae.familyfinance.core.family.Countries;
 import ae.familyfinance.core.family.Role;
 import ae.familyfinance.core.money.Money;
 import ae.familyfinance.core.money.MoneyView;
@@ -55,7 +56,9 @@ public class SetupService {
                          int commitments, int budgets, int goals, String buckets) {
     }
 
-    public record NewFamily(String familyName, String displayName, String username, String password, String email) {
+    /** {@code country} and {@code currency} are optional: the UAE and dirhams when left out. */
+    public record NewFamily(String familyName, String displayName, String username, String password, String email,
+                            String country, String currency) {
     }
 
     public record NewMember(Role role, String displayName, Integer age, String username, String password, String email,
@@ -104,8 +107,14 @@ public class SetupService {
         String email = email(in.email());
         UUID familyId = UUID.randomUUID();
         UUID memberId = UUID.randomUUID();
-        db.sql("INSERT INTO family (id, name, currency, is_demo) VALUES (?, ?, 'AED', FALSE)")
-                .params(familyId, family).update();
+        Countries.CountryProfile place = in.country() == null || in.country().isBlank()
+                ? Countries.find(Countries.UAE).orElseThrow()
+                : Countries.find(in.country()).orElseThrow(() -> new ApiException(HttpStatus.BAD_REQUEST, "Pick a country from the list"));
+        String currency = in.currency() == null || in.currency().isBlank() ? place.currency()
+                : Countries.currency(in.currency()).map(Countries.CurrencyOption::code)
+                        .orElseThrow(() -> new ApiException(HttpStatus.BAD_REQUEST, "Pick a currency from the list"));
+        db.sql("INSERT INTO family (id, name, country, currency, is_demo) VALUES (?, ?, ?, ?, FALSE)")
+                .params(familyId, family, place.code(), currency).update();
         db.sql("""
                 INSERT INTO member (id, family_id, display_name, role, age_band, username, password_hash, email)
                 VALUES (?, ?, ?, 'PARENT', 'ADULT', ?, ?, ?)

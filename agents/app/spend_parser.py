@@ -13,8 +13,9 @@ from datetime import date, timedelta
 from decimal import Decimal
 
 from .core_client import LogItem, LogSpend, SpendCategory
+from .currency import SIGNS, WORDS
 
-_CURRENCY = r"(?:aed|dhs?|dirhams?|dirham|dhm|درهم)"
+_CURRENCY = WORDS
 # "12", "7.50", "3,50", optionally with a currency word before or after: "AED 12", "12dhs", "12 dirhams"
 _AMOUNT = re.compile(rf"(?:{_CURRENCY}\s*)?(?<![\w.])(\d{{1,4}}(?:[.,]\d{{1,2}})?)(?![\d])\s*{_CURRENCY}?\b", re.I)
 
@@ -93,7 +94,7 @@ def _merchant(chunk: str) -> str | None:
 
 def _describe(chunk: str) -> str:
     text = _AMOUNT.sub(" ", chunk)
-    text = re.sub(rf"\b{_CURRENCY}\b", " ", text, flags=re.I)
+    text = re.sub(rf"\b{_CURRENCY}\b|{SIGNS}", " ", text, flags=re.I)
     text = re.sub(r"\b(?:at|from)\s+(?:the\s+)?[a-z][\w' -]{1,40}$", " ", text.strip(), flags=re.I)
     kept = [p for p in _KEEP_PHRASES if p in text.lower()]
     for p in kept:

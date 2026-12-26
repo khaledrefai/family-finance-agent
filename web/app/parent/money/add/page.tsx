@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useEffect, useState } from "react";
-import { aed, api, MemberView } from "@/lib/api";
+import { aed, api, MemberView, cur, uaeFeatures } from "@/lib/api";
 import { CardCheck, core, dayLongMonth, useAccounts } from "@/lib/live";
 import { spendCategories } from "@/lib/sample";
 import { AccountPicker, Back, CardWarning, Icon, Loading, Masthead } from "../../../ui";
@@ -79,7 +79,7 @@ export default function AddSpendingPage() {
         return;
       }
     } else {
-      setAdded(`Added: AED ${amount.trim()} for ${what}, paid from ${from}. It counts toward this month's budget.`);
+      setAdded(`Added: ${cur()} ${amount.trim()} for ${what}, paid from ${from}. It counts toward this month's budget.`);
     }
     setAmount("");
     setWhere("");
@@ -103,11 +103,11 @@ export default function AddSpendingPage() {
         </div>
       </div>
 
-      <Link href="/parent/money/compare" className="link">Buying something big? Compare the shops&apos; prices first</Link>
+      {uaeFeatures() && <Link href="/parent/money/compare" className="link">Buying something big? Compare the shops&apos; prices first</Link>}
 
       <form className="card" onSubmit={submit} style={{ gap: 14 }}>
         <label>
-          Amount in AED
+          Amount in {cur()}
           <input inputMode="decimal" placeholder="186.00" value={amount} onChange={(e) => setAmount(e.target.value)} required />
         </label>
         <fieldset style={{ border: 0, padding: 0, margin: 0, display: "grid", gap: 4 }}>

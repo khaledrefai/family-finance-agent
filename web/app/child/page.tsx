@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
-import { agent, aed, call } from "@/lib/api";
+import { agent, aed, call, cur } from "@/lib/api";
 import { useLiveEvents } from "@/lib/live-stream";
 import { notifyApi, Wallet } from "@/lib/push";
 import { mealsApi, SavedWeek } from "@/lib/meals";
@@ -93,7 +93,7 @@ export default function ChildHome() {
   const kid = me.demo ? kids[me.displayName] : undefined;
   const reached = (month?.goalPercent ?? 0) >= 100;
   const goal = month?.goalName && month.goalTarget
-    ? { name: month.goalName, percent: month.goalPercent ?? 0, saved: month.goalSaved?.text ?? "AED 0", target: month.goalTarget.text,
+    ? { name: month.goalName, percent: month.goalPercent ?? 0, saved: month.goalSaved?.text ?? `${cur()} 0`, target: month.goalTarget.text,
         plan: reached ? "Goal reached! You saved for it, and it's yours." : kid?.plan ?? null }
     : null;
   const stars = month?.starsTotal ?? null;

@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { aed } from "@/lib/api";
+import { aed, cur } from "@/lib/api";
 import Link from "next/link";
 import { call } from "@/lib/api";
 import { Account, core, Doc, docName, docs, fromAccount, goldApi, sampleGold, useLive } from "@/lib/live";
@@ -134,7 +134,7 @@ export default function AccountsPage() {
               {live && (editing === a.id ? (
                 <form onSubmit={(e) => saveBalance(e, a.id)} style={{ display: "flex", gap: 8, alignItems: "end" }}>
                   <label style={{ flex: 1 }}>
-                    {a.kind === "CREDIT_CARD" ? "Spent on it today, AED" : "Balance today, AED"}
+                    {a.kind === "CREDIT_CARD" ? `Spent on it today, ${cur()}` : `Balance today, ${cur()}`}
                     <input inputMode="decimal" value={balance} onChange={(e) => setBalance(e.target.value)} placeholder="2,500" required autoFocus />
                   </label>
                   <button type="submit">Save</button>
@@ -202,13 +202,13 @@ export default function AccountsPage() {
             </label>
           )}
           <label>
-            {kind === "CREDIT_CARD" ? "Spent on it so far, AED" : "Balance, AED"}
+            {kind === "CREDIT_CARD" ? `Spent on it so far, ${cur()}` : `Balance, ${cur()}`}
             <input inputMode="decimal" placeholder="2,500" {...field("balance")} />
           </label>
           {kind === "CREDIT_CARD" && (
             <>
               <label>
-                Card limit, AED
+                Card limit, {cur()}
                 <input inputMode="decimal" placeholder="15,000" {...field("limit")} required />
               </label>
               <label>
