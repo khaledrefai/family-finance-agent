@@ -141,10 +141,9 @@ public class InterviewService {
             LocalDate today = LocalDate.now(clock);
             accounts.create(me, new ae.familyfinance.core.accounts.AccountService.NewAccount("BANK", "Current account",
                     null, me.memberId(), major(d.moneyNow().bank().minor()), today, false, null, null, null));
-            if (d.moneyNow().cash().minor() > 0) {
-                accounts.create(me, new ae.familyfinance.core.accounts.AccountService.NewAccount("CASH", "Cash at home",
-                        null, me.memberId(), major(d.moneyNow().cash().minor()), today, false, null, null, null));
-            }
+            // Always a cash box, even empty: cash taken out of the bank later needs somewhere to go
+            accounts.create(me, new ae.familyfinance.core.accounts.AccountService.NewAccount("CASH", "Cash at home",
+                    null, me.memberId(), major(d.moneyNow().cash().minor()), today, false, null, null, null));
         }
 
         // 5. the first budgets: as the parent left them on the draft, or as drafted

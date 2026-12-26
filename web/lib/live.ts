@@ -440,6 +440,8 @@ export const core = {
   billUnpaid: (commitmentId: string, dueOn: string) =>
     call<Cashflow>(`/api/plan/commitments/${commitmentId}/paid?dueOn=${dueOn}`, { method: "DELETE" }),
   accounts: () => call<Account[]>("/api/accounts"),
+  // The family's cash box, made empty if there is none yet (a family set up with no cash on hand has none)
+  cashBox: () => call<Account>("/api/accounts/cash", { method: "POST" }),
   buckets: () => call<Buckets>("/api/plan/buckets"),
   confirmBuckets: () => call<Buckets>("/api/plan/buckets/confirm", { method: "POST" }),
   goals: () => call<Goal[]>("/api/plan/goals"),

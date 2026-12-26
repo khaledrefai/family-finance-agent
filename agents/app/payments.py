@@ -109,18 +109,23 @@ def amounts_in(text: str) -> list[str]:
     return [(whole + (cents or "")).replace(",", "") for whole, cents in _AMOUNT.findall(text)]
 
 
-# Money moved between the family's own boxes, not spent: cash out of the bank, a card bill paid, money moved
-_MOVE = re.compile(r"\b(withdrew|withdraw|withdrawn|took out|taken out|take out|took \S+ (?:cash )?out|"
-                   r"moved|transferred|deposited|topped up (?:the )?cash|"
+# Money moved between the family's own boxes, not spent: cash out of the bank, a card bill paid, money moved.
+# A move word on its own ("moved", "transfer", "withdrew", "ATM") is enough; a common word like "took" or "got"
+# also needs a word for one of the boxes ("took 500 from the bank", "got 300 cash out").
+_MOVE = re.compile(r"\b(withdr\w*|moved?|moving|transfer\w*|deposit\w*|atm|cash out|topped up (?:the )?cash|"
                    r"(?:card|visa|mastercard|amex) bill|paid off (?:the |my |our )?\w+)\b", re.I)
+_MOVE_COMMON = re.compile(r"\b(took|take|taken|get|got|put|pulled|pull)\b", re.I)
+_BOX_WORD = re.compile(r"\b(cash|bank|account|savings|current)\b", re.I)
 _MOVE_NOT_YET = re.compile(r"\b(plan|planning|going to|will|tomorrow|next|should|every|each|a month|per month|"
                            r"monthly|weekly)\b", re.I)
 
 
 def is_move(message: str) -> bool:
     """A parent saying money went from one of their boxes to another: "took 500 cash out of ENBD"."""
-    return (bool(amounts_in(message)) and bool(_MOVE.search(message))
-            and not any(p.search(message) for p in (_QUESTION, _WHAT_IF, _MOVE_NOT_YET)))
+    moving = bool(_MOVE.search(message)) or (bool(_MOVE_COMMON.search(message)) and bool(_BOX_WORD.search(message))
+                                             and bool(re.search(r"\b(from|out of|out|into|in|to)\b", message, re.I)))
+    return (bool(amounts_in(message)) and moving
+            and not any(p.search(message) for p in (_QUESTION, _WHAT_IF, _MOVE_NOT_YET, _INCOME)))
 
 
 def is_payment(message: str) -> bool:
@@ -270,6 +275,10 @@ def _named(part: str, accounts: list[Account]) -> Account | None:
             mine = [b for b in accounts if b.ownerId == a.ownerId and b.kind == wanted]
             if mine:
                 return mine[0]
+    if re.search(r"\b(bank|account|current|atm)\b", text):   # "from the bank": the current account
+        banks = [a for a in accounts if a.kind == "BANK" and "saving" not in a.label.lower()]
+        if len(banks) == 1:
+            return banks[0]
     return None
 
 
@@ -294,7 +303,7 @@ def move_between(message: str, accounts: list[Account], me: Me) -> tuple[Account
         if went is None:
             cards = [a for a in accounts if a.kind == "CREDIT_CARD"]
             went = next((a for a in cards if a.ownerId == me.memberId), cards[0] if len(cards) == 1 else None)
-    if went is None and re.search(r"\b(withdr\w*|took|taken|take)\b", text):
+    if went is None and re.search(r"\b(withdr\w*|took|taken|take|atm|cash out|got|get|pulled|pull)\b", text):
         went = next((a for a in accounts if a.kind == "CASH"), None)
     if came is None and source is None:
         rest = text.replace(target.group(0), " ") if target else text
@@ -306,8 +315,17 @@ def move_between(message: str, accounts: list[Account], me: Me) -> tuple[Account
     return came, went
 
 
+def wants_cash(message: str) -> bool:
+    """The move goes into cash: "to cash", "withdrew", "ATM", "took 500 cash out"."""
+    text = message.lower()
+    return bool(re.search(r"\b(?:to|into)\s+(?:the\s+|my\s+|our\s+)?cash\b|\bwithdr\w*|\batm\b|\bcash out\b|"
+                          r"\b(?:took|take|taken|got|get|pulled|pull)\b.*\bcash\b", text))
+
+
 def record_move(core: CoreClient, me: Me, message: str, today: date, accounts: list[Account]) -> Recorded:
     """Moves money between two of the family's boxes and says so; it is never counted as spending."""
+    if not any(a.kind == "CASH" for a in accounts) and wants_cash(message):
+        accounts = [*accounts, core.cash_box()]   # no cash box yet (set up with no cash on hand): make an empty one
     came, went = move_between(message, accounts, me)
     if came is None or went is None or came.id == went.id:
         return Recorded("Where did the money go from, and to? Say it like \"moved 500 from ENBD to cash\" "

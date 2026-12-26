@@ -96,6 +96,13 @@ class FakeCore:
             if self.who["role"] != "PARENT":
                 return httpx.Response(403, json={"detail": "Only a parent can see the family's accounts"})
             return httpx.Response(200, json=self.accounts)
+        if path == "/api/accounts/cash" and request.method == "POST":
+            cash = next((a for a in self.accounts if a["kind"] == "CASH"), None)
+            if cash is None:
+                cash = {"id": "00000000-0000-0000-0000-0000000000e9", "kind": "CASH", "label": "Cash at home",
+                        "last4": None, "ownerId": None, "ownerName": None}
+                self.accounts.append(cash)
+            return httpx.Response(200, json=cash)
         if path == "/api/payments" and request.method == "POST":
             body = json.loads(request.content)
             self.payments.append(body)

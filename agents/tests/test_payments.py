@@ -144,6 +144,13 @@ ADCB = ACCOUNTS[1]["id"]
     ("paid the Visa bill 3,000 from ENBD", SARA, ENBD, VISA),
     ("paid the mastercard bill 1,350", SARA, ENBD, MASTERCARD),         # card named, bank not: the current account
     ("paid off my card 900 from cash", OMAR, CASH, VISA),
+    ("move 500 from bank to cash", OMAR, ENBD, CASH),                    # how khaled said it
+    ("transfer 500 from ENBD to cash", OMAR, ENBD, CASH),
+    ("took 500 from the bank", OMAR, ENBD, CASH),
+    ("get 500 cash from atm", OMAR, ENBD, CASH),
+    ("cash withdrawal 500", OMAR, ENBD, CASH),
+    ("move 500 from bank account to cash on hand", OMAR, ENBD, CASH),
+    ("put 2,000 in savings", OMAR, ENBD, ADCB),
 ])
 def test_reads_a_move_between_boxes(message, who, came, went):
     assert payments.is_move(message) and not payments.is_payment(message)
@@ -157,6 +164,9 @@ def test_reads_a_move_between_boxes(message, who, came, went):
     "Should we move 2,000 to savings?",
     "I will withdraw 500 tomorrow",
     "move 1,000 a month to savings",
+    "took a taxi for 40",
+    "got groceries 300 cash",
+    "I got a 500 bonus into the bank",
 ])
 def test_payments_questions_and_plans_are_not_moves(message):
     assert not payments.is_move(message)
@@ -178,3 +188,13 @@ def test_a_card_bill_paid_from_the_bank(fake_core):
     TestClient(app).post("/chat", json={"message": "paid the Visa bill 3,000 from ENBD 4821"}, headers=AUTH)
     assert fake_core.payments == [{"amount": "3000", "description": "Card payment, Omar's Visa",
                                    "paidFromAccountId": ENBD, "transferToAccountId": VISA}]
+
+
+def test_a_family_with_no_cash_box_gets_one_when_moving_cash(fake_core):
+    as_parent(fake_core)
+    fake_core.accounts = [a for a in fake_core.accounts if a["kind"] != "CASH"]
+    res = TestClient(app).post("/chat", json={"message": "move 500 from bank to cash"}, headers=AUTH).json()
+    new_cash = "00000000-0000-0000-0000-0000000000e9"
+    assert fake_core.payments == [{"amount": "500", "description": "Moved to Cash at home",
+                                   "paidFromAccountId": ENBD, "transferToAccountId": new_cash}]
+    assert res["reply"].startswith("Moved AED 500 from ENBD current ···4821 to Cash at home")

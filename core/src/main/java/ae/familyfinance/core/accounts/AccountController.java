@@ -62,6 +62,12 @@ public class AccountController {
                 b.balance(), b.asOf(), b.savings(), b.limit(), b.statementDay(), b.dueDay()));
     }
 
+    /** The family's cash box, made empty if there is none yet (so money can be moved into cash). */
+    @PostMapping("/accounts/cash")
+    public AccountView cashBox(@AuthenticationPrincipal Jwt jwt) {
+        return service.cashBox(CurrentMember.from(jwt));
+    }
+
     /** Today's balance, or what is owed on a card. Typed by a parent: there are no bank links. */
     @PostMapping("/accounts/{id}/balance")
     public AccountView balance(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID id, @Valid @RequestBody BalanceBody b) {
