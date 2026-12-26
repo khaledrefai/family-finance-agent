@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 
 // Voice chat for Family Plus (khaled 2026-12-26). The browser's own speech service turns the parent's voice into words
-// (Chrome and Edge use Google's, Safari uses Apple's) and reads answers aloud with its own voices. The app only ever
+// (Chrome uses Google's, Edge uses Microsoft's Azure, Safari uses Apple's) and reads answers aloud with its own voices. The app only ever
 // gets the words, never a recording, and there is no new paid service or key. Firefox has no speech input: the mic
 // button is then left out and typing works as before.
 

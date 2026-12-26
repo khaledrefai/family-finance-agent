@@ -54,7 +54,7 @@ export default function ChatPage() {
         {me.plan === "PLUS" && (
           <p className="muted" style={{ fontSize: 13, margin: 0 }}>
             <b>Voice chat (Family Plus):</b> tap the mic and say it out loud. Your browser&apos;s speech service turns it
-            into words (Google in Chrome, Apple in Safari); the app only gets the words, never a recording. What I heard
+            into words (Google in Chrome, Microsoft in Edge, Apple in Safari); the app only gets the words, never a recording. What I heard
             waits in the box so you can check the amount before you send.
           </p>
         )}
