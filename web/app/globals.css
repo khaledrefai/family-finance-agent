@@ -972,3 +972,9 @@ main.with-tabs.with-fab { padding-bottom: 170px; }
 .budget-chip.warn b { color: var(--waiting); }
 .budget-chip.over { background: var(--declined-wash); }
 .budget-chip.over b { color: var(--declined); }
+
+/* Add spending: a budget chip shows what is left in it */
+.chip.budget-pick { display: inline-grid; gap: 0; text-align: left; line-height: 1.2; padding-top: 6px; padding-bottom: 6px; }
+.chip.budget-pick small { font-size: 12px; font-weight: 500; opacity: 0.8; }
+.chip.budget-pick.over small { color: var(--declined); opacity: 1; }
+.chip.budget-pick.on.over small { color: inherit; }

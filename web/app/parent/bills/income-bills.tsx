@@ -13,7 +13,7 @@ import { useSession } from "../../use-session";
 // (PUT and DELETE on /api/plan/income and /api/plan/commitments); the plan, budgets room and buckets re-run from it.
 // Drafts the accountant made from a statement or a chat are confirmed elsewhere, so only live ones are listed here.
 // After each change the core fits the confirmed money buckets to the new numbers; the note says which buckets moved.
-// Shown in the Bills tab (embedded, under what is due before pay day) and on its own at /parent/plan/income-bills.
+// Shown in the Spending tab (embedded, under what is due before pay day) and on its own at /parent/plan/income-bills.
 export function IncomeBills({ embedded = false, onChanged }: { embedded?: boolean; onChanged?: () => void }) {
   const { me } = useSession("PARENT");
   const [incomes, setIncomes] = useState<IncomeView[] | null>(null);
@@ -78,7 +78,7 @@ export function IncomeBills({ embedded = false, onChanged }: { embedded?: boolea
 
   return (
     <div className="stack">
-      {!embedded && <Back href="/parent/bills" label="Bills" />}
+      {!embedded && <Back href="/parent/bills" label="Spending" />}
       {!embedded && <Masthead title="Income and bills" sub="The bills that come whatever happens, and what comes in each month" />}
 
       <h2 className={embedded ? undefined : "first"}>All regular bills</h2>

@@ -78,7 +78,8 @@ def test_with_the_ai_off_a_parent_records_groceries_and_gets_undo(fake_core):
     assert fake_core.payments == [{"amount": "400", "description": "Groceries", "category": "GROCERIES",
                                    "paidFromAccountId": VISA}]
     assert res["reply"].startswith("Recorded: AED 400 for Groceries, paid from Omar's Visa ···7710, today.")
-    assert "Groceries this month:" in res["reply"]            # the core's budget line, not a sum of ours
+    assert "It comes out of the Groceries budget:" in res["reply"]   # the core's budget line, not a sum of ours
+    assert "left of" in res["reply"]
     assert "Tap Undo" in res["reply"]                           # the card was a guess, so it says how to change it
     recorded = [s for s in res["steps"] if s["tool"] == "record_payment"]
     assert recorded and recorded[0]["refs"] == ["22222222-2222-2222-2222-000000000001"]
@@ -180,7 +181,7 @@ def test_a_move_is_recorded_as_a_transfer_not_spending(fake_core):
                                    "paidFromAccountId": ENBD, "transferToAccountId": CASH}]
     assert res["reply"].startswith("Moved AED 500 from ENBD current ···4821 to Cash at home, today.")
     assert "doesn't count as spending" in res["reply"]
-    assert "this month:" not in res["reply"]                     # no budget line: nothing was spent
+    assert "comes out of" not in res["reply"]                    # no budget line: nothing was spent
 
 
 def test_a_card_bill_paid_from_the_bank(fake_core):
@@ -203,3 +204,10 @@ def test_a_family_with_no_cash_box_gets_one_when_moving_cash(fake_core):
 def test_paying_back_a_debt_goes_to_paying_off_a_debt_not_a_budget():
     assert payments.guess_category("paid back my old debt to Ahmed 1200 from ENBD") == "DEBT"
     assert payments.guess_category("dinner at the mall 300") == "EATING_OUT"
+
+
+def test_a_kind_no_budget_covers_says_so(fake_core):
+    as_parent(fake_core)
+    res = TestClient(app).post("/chat", json={"message": "hotel in Hatta 900"}, headers=AUTH).json()
+    assert fake_core.payments and fake_core.payments[0]["category"] == "HOTEL"
+    assert "No monthly budget counts hotel." in res["reply"]

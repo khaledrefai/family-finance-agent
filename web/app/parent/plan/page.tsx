@@ -111,7 +111,7 @@ export default function PlanPage() {
           <Link href="/parent/plan/buckets" className="row calc-link"><span>Money buckets <span className="muted">· the split</span></span><span aria-hidden="true">›</span></Link>
         </div>
         <p className="muted" style={{ margin: 0, fontSize: 13 }}>
-          Income, bills and the tax pot are in <Link href="/parent/bills" className="link">Bills</Link>. Start over is in <Link href="/parent/family" className="link">Family</Link>.
+          Income, bills and the tax pot are in <Link href="/parent/bills" className="link">Spending</Link>. Start over is in <Link href="/parent/family" className="link">Family</Link>.
         </p>
       </section>
 
