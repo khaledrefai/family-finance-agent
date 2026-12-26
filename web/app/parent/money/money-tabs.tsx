@@ -4,11 +4,12 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { Icon, Masthead } from "../../ui";
 
-// Header and the three sections of the Money tab. Bills and uploads are sections of the overview.
+// Header and the four sections of the Money tab. Bills and uploads are sections of the overview.
 const SECTIONS = [
   { href: "/parent/money", label: "Overview" },
   { href: "/parent/money/budgets", label: "Budgets" },
   { href: "/parent/money/accounts", label: "Accounts" },
+  { href: "/parent/money/statement", label: "Statement" },
 ];
 
 export function MoneyHeader({ sub }: { sub: string }) {

@@ -199,7 +199,7 @@ public class BudgetService {
     }
 
     /** Where a payment came from, in the parent's words. */
-    static String source(String source, String docKind, boolean receipt) {
+    public static String source(String source, String docKind, boolean receipt) {
         boolean statement = "DOCUMENT".equals(source) && (docKind == null
                 || docKind.equals("BANK_STATEMENT") || docKind.equals("CARD_STATEMENT"));
         String from = switch (source) {

@@ -1,5 +1,6 @@
 package ae.familyfinance.core.documents;
 
+import ae.familyfinance.core.statement.BalanceChecks;
 import ae.familyfinance.core.accounts.AccountService;
 import ae.familyfinance.core.auth.CurrentMember;
 import ae.familyfinance.core.common.ApiException;
@@ -107,11 +108,13 @@ public class DocumentService {
     private final JdbcClient db;
     private final Clock clock;
     private final ObjectMapper json;
+    private final BalanceChecks checks;
 
-    public DocumentService(JdbcClient db, Clock clock, ObjectMapper json) {
+    public DocumentService(JdbcClient db, Clock clock, ObjectMapper json, BalanceChecks checks) {
         this.db = db;
         this.clock = clock;
         this.json = json;
+        this.checks = checks;
     }
 
     // ------------------------------------------------------------------ upload
@@ -376,8 +379,11 @@ public class DocumentService {
                 }
             }
             if (updateBalance && doc.closingMinor() != null && doc.date() != null && !doc.date().isBefore(account.asOf())) {
+                Long app = account.kind().equals("CREDIT_CARD") ? null : checks.appBalances(me.familyId()).get(account.id());
                 db.sql("UPDATE money_account SET balance_minor = ?, balance_as_of = ?, balance_typed_at = now() WHERE id = ? AND family_id = ?")
                         .params(doc.closingMinor(), doc.date(), account.id(), me.familyId()).update();
+                checks.record(me.familyId(), account.id(), doc.closingMinor(), app, doc.date(), me.memberId(),
+                        BalanceChecks.How.STATEMENT);
             }
         }
         db.sql("UPDATE source_document SET status = 'CONFIRMED', confirmed_by = ?, confirmed_at = ? WHERE id = ?")
