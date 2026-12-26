@@ -456,8 +456,10 @@ export const core = {
     call<Account>(`/api/accounts/${accountId}/balance`, { method: "POST", body: JSON.stringify({ balance }) }),
   // transferToAccountId: a move between the family's own boxes (cash out of the bank, a card bill paid). Never spending.
   pay: (body: { amount: string; description?: string; merchant?: string; category?: string; paidFromAccountId: string; occurredOn?: string; transferToAccountId?: string }) =>
-    // warning: the payment is more than the account or card had left; it is still recorded
-    call<{ id: string; paidFrom: string; amount: MoneyView; leftBefore: MoneyView | null; warning: string | null; description: string }>(
+    // warning: the payment is more than the account or card had left; it is still recorded.
+    // billPaid: the bill this payment pays (rent, DEWA...), now marked paid so the plan doesn't take it off again
+    call<{ id: string; paidFrom: string; amount: MoneyView; leftBefore: MoneyView | null; warning: string | null; description: string;
+      billPaid?: string | null }>(
       "/api/payments", { method: "POST", body: JSON.stringify(body) }),
   // Takes back a payment a parent typed in (Add spending, or told in Chat)
   undoPayment: (id: string) => call<void>(`/api/payments/${id}`, { method: "DELETE" }),
