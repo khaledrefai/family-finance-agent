@@ -464,6 +464,11 @@ public final class CashflowEngine {
         return List.copyOf(out);
     }
 
+    /** Bill payments a parent marked as paid (directly, or by recording the payment). */
+    public java.util.Set<Paid> billsPaid() {
+        return f.billsPaid() == null ? java.util.Set.of() : f.billsPaid();
+    }
+
     /**
      * Pay that has come but isn't in the typed balance yet: for each regular income, its latest pay day up to today,
      * when that day is on or after the day the balances were last typed and no parent has said it arrived. Only the
