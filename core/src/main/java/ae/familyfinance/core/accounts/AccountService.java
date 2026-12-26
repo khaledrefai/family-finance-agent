@@ -6,6 +6,8 @@ import ae.familyfinance.core.common.ApiException;
 import ae.familyfinance.core.money.Money;
 import ae.familyfinance.core.money.MoneyView;
 import ae.familyfinance.core.plan.Amounts;
+import ae.familyfinance.core.plan.BillMatch;
+import ae.familyfinance.core.plan.BillPayments;
 import ae.familyfinance.core.plan.Cashflow.Line;
 import ae.familyfinance.core.plan.CashflowEngine.Projection;
 import ae.familyfinance.core.plan.MoneyFacts;
@@ -22,6 +24,7 @@ import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.time.Clock;
 import java.time.LocalDate;
+import java.time.format.DateTimeFormatter;
 import java.util.HexFormat;
 import java.util.List;
 import java.util.Locale;
@@ -62,9 +65,14 @@ public class AccountService {
                               MoneyView sinceTyped) {
     }
 
+    /**
+     * {@code billCommitmentId}/{@code billDueOn}/{@code billPaid}: the bill payment this payment pays, marked paid so the
+     * plan doesn't take it off again (null when it pays no bill).
+     */
     public record PaymentView(UUID id, LocalDate occurredOn, String description, String merchant, String category,
                               MoneyView amount, UUID paidFromAccountId, String paidFrom, UUID transferToAccountId,
-                              CardBill cardBill, MoneyView leftBefore, String warning) {
+                              CardBill cardBill, MoneyView leftBefore, String warning, UUID billCommitmentId,
+                              LocalDate billDueOn, String billPaid) {
     }
 
     /** The card check before a purchase: the bill with the purchase, against what is free on the due date. */
@@ -74,14 +82,17 @@ public class AccountService {
 
     private final MoneyFacts facts;
     private final JdbcClient db;
+    private final BillPayments billPayments;
     private final Clock clock;
     private final BalanceChecks checks;
 
-    public AccountService(MoneyFacts facts, JdbcClient db, Clock clock, BalanceChecks checks) {
+    public AccountService(MoneyFacts facts, JdbcClient db, Clock clock, BalanceChecks checks,
+                          BillPayments billPayments) {
         this.facts = facts;
         this.db = db;
         this.clock = clock;
         this.checks = checks;
+        this.billPayments = billPayments;
     }
 
     @Transactional(readOnly = true)
@@ -211,10 +222,17 @@ public class AccountService {
                         category, amount.minor(), cur, hash(me.memberId(), date, amount, description), from.id(),
                         to == null ? null : to.id())
                 .update();
+        // A payment that pays a bill (rent, DEWA, school fees) marks that bill paid, so it isn't taken off twice
+        BillMatch.Match bill = to != null ? null
+                : billPayments.markFrom(me.familyId(), me.memberId(), id, date, amount.minor(), description, in.merchant());
         Snapshot s = facts.load(me.familyId());
         CardBill cardBill = to != null ? (to.isCard() ? bill(s, to) : null) : from.isCard() ? bill(s, from, billWith(s, from, date)) : null;
+        String billPaid = bill == null ? null
+                : bill.name() + " due " + DateTimeFormatter.ofPattern("d MMM", Locale.ENGLISH).format(bill.dueOn())
+                  + " is marked paid, so the plan won't take it off again.";
         return new PaymentView(id, date, description, in.merchant(), category, MoneyView.of(amount), from.id(),
-                from.label(), to == null ? null : to.id(), cardBill, left == null ? null : MoneyView.of(left), warning);
+                from.label(), to == null ? null : to.id(), cardBill, left == null ? null : MoneyView.of(left), warning,
+                bill == null ? null : bill.commitmentId(), bill == null ? null : bill.dueOn(), billPaid);
     }
 
     /**

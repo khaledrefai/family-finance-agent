@@ -126,7 +126,8 @@ export default function AddSpendingPage() {
           amount: amount.trim(), description: where ? `${category}: ${where}` : category, category: CATEGORY[category] ?? "OTHER",
           paidFromAccountId: paidFrom, occurredOn: date || undefined,
         });
-        setAdded(`Added: ${paid.amount.text} for ${what}, paid from ${paid.paidFrom}. It counts toward this month's budget.`);
+        setAdded(`Added: ${paid.amount.text} for ${what}, paid from ${paid.paidFrom}. `
+          + (paid.billPaid ?? "It counts toward this month's budget."));
         setWarning(paid.warning);
       } catch (err) {
         setError((err as Error).message);

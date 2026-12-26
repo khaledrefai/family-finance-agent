@@ -614,6 +614,8 @@ class Payment(BaseModel):
     paidFrom: str
     # The core's plain warning when the payment is more than the account or card had left (still recorded)
     warning: str | None = None
+    # The bill this payment pays, now marked paid so the plan doesn't take it off again (core's words)
+    billPaid: str | None = None
 
 
 class NewProposal(BaseModel):

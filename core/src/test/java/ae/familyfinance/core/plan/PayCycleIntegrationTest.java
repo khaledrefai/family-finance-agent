@@ -104,4 +104,43 @@ class PayCycleIntegrationTest extends PostgresIntegrationTest {
         postJson("/api/plan/commitments/" + rent + "/paid", t, "{\"dueOn\":\"%s\"}".formatted(today.plusDays(2)))
                 .andExpect(status().isBadRequest());
     }
+
+    @Test
+    void paying_the_rent_in_chat_or_add_spending_marks_it_paid_so_it_is_not_taken_off_twice() throws Exception {
+        String t = "Bearer " + read(postJson("/api/auth/signup", null, """
+                {"displayName":"Khalid","username":"rnt%s","password":"family-pass-1"}""".formatted(tag))
+                .andExpect(status().isCreated())).get("accessToken").asText();
+        LocalDate today = LocalDate.now(ZoneId.of("Asia/Dubai"));
+        postJson("/api/plan/income", t, """
+                {"name":"Salary","kind":"FIXED","amount":"20000","frequency":"MONTHLY","nextOn":"%s"}"""
+                .formatted(today.plusDays(30))).andExpect(status().isCreated());
+        postJson("/api/plan/commitments", t, """
+                {"name":"Rent","kind":"RENT","amount":"10000","frequency":"MONTHLY","nextDueOn":"%s"}"""
+                .formatted(today.plusDays(6))).andExpect(status().isCreated());
+        String bank = read(postJson("/api/accounts", t, """
+                {"kind":"BANK","label":"ENBD","balance":"30000","asOf":"%s"}""".formatted(today))
+                .andExpect(status().isCreated())).get("id").asText();
+        long before = cashflow(t).at("/untilNextIncome/free/minor").asLong();
+
+        // "I paid the rent 10,000 from ENBD": the money leaves ENBD once, and the rent is no longer due
+        JsonNode paid = read(postJson("/api/payments", t, """
+                {"amount":"10000","description":"the rent","category":"HOME","paidFromAccountId":"%s"}""".formatted(bank))
+                .andExpect(status().isCreated()));
+        assertThat(paid.get("billPaid").asText()).startsWith("Rent due").contains("marked paid");
+        JsonNode cf = cashflow(t);
+        assertThat(cf.at("/untilNextIncome/free/minor").asLong()).isEqualTo(before);
+        assertThat(cf.at("/untilNextIncome/dues").toString()).doesNotContain("Rent");
+
+        // Undo the payment: the money is back and the rent is due again
+        mvc.perform(delete("/api/payments/" + paid.get("id").asText()).header("Authorization", t)).andExpect(status().isNoContent());
+        cf = cashflow(t);
+        assertThat(cf.at("/untilNextIncome/free/minor").asLong()).isEqualTo(before);
+        assertThat(cf.at("/untilNextIncome/dues").toString()).contains("Rent");
+
+        // Groceries pay no bill
+        JsonNode food = read(postJson("/api/payments", t, """
+                {"amount":"300","description":"Groceries","category":"GROCERIES","paidFromAccountId":"%s"}""".formatted(bank))
+                .andExpect(status().isCreated()));
+        assertThat(food.get("billPaid").isNull()).isTrue();
+    }
 }

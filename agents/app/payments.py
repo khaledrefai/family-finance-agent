@@ -381,6 +381,7 @@ def record(core: CoreClient, me: Me, message: str, today: date) -> Recorded:
              f"{_day_text(p.occurredOn, today)}." for p in saved]
     lines += _budget_lines(core, {p.category for p in saved})
     lines += [p.warning for p in saved if p.warning]
+    lines += [p.billPaid for p in saved if p.billPaid]
     if guessed:
         lines.append(f"I put it on {account.label}. Paid another way? Tap Undo and tell me again, "
                      f"like \"{spoken[0].description.lower()} {spoken[0].amount} cash\".")
