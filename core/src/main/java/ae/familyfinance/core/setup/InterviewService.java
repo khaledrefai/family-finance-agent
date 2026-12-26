@@ -62,12 +62,15 @@ public class InterviewService {
     private final JdbcClient db;
     private final SetupService setup;
     private final PlanService plan;
+    private final ae.familyfinance.core.accounts.AccountService accounts;
     private final Clock clock;
 
-    public InterviewService(JdbcClient db, SetupService setup, PlanService plan, Clock clock) {
+    public InterviewService(JdbcClient db, SetupService setup, PlanService plan,
+                            ae.familyfinance.core.accounts.AccountService accounts, Clock clock) {
         this.db = db;
         this.setup = setup;
         this.plan = plan;
+        this.accounts = accounts;
         this.clock = clock;
     }
 
@@ -133,7 +136,18 @@ public class InterviewService {
                     null, dates.isEmpty() ? null : dates, false), false);
         }
 
-        // 4. the first budgets: as the parent left them on the draft, or as drafted
+        // 4. the money the family has today, typed by hand (never a bank link), so "free until pay day" is real
+        if (d.moneyNow() != null) {
+            LocalDate today = LocalDate.now(clock);
+            accounts.create(me, new ae.familyfinance.core.accounts.AccountService.NewAccount("BANK", "Current account",
+                    null, me.memberId(), major(d.moneyNow().bank().minor()), today, false, null, null, null));
+            if (d.moneyNow().cash().minor() > 0) {
+                accounts.create(me, new ae.familyfinance.core.accounts.AccountService.NewAccount("CASH", "Cash at home",
+                        null, me.memberId(), major(d.moneyNow().cash().minor()), today, false, null, null, null));
+            }
+        }
+
+        // 5. the first budgets: as the parent left them on the draft, or as drafted
         List<BudgetLine> lines = in.lines() != null && !in.lines().isEmpty() ? in.lines()
                 : d.budgets().lines().stream().map(l -> new BudgetLine(l.category(), major(l.amount().minor()))).toList();
         Map<String, String> weekly = new LinkedHashMap<>();

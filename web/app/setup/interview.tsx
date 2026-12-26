@@ -79,16 +79,34 @@ export function Interview({ me, onDone, onSteps, onPhase }: {
   return <Questions a={a} setA={setA} busy={busy} error={error} onSubmit={makeDraft} onSteps={onSteps} />;
 }
 
+// Has this month's pay day come yet? Only then does "has it arrived?" make sense
+const payDayPassed = (payDay: number) => new Date().getDate() >= payDay;
+
+// The monthly bills the parent filled in, by the key the core uses for "not paid yet"
+function monthlyBills(a: Answers): { key: string; label: string }[] {
+  const filled = (v?: string) => (v ?? "").trim() !== "";
+  return [
+    a.home.kind === "MORTGAGE" && filled(a.home.mortgageMonthly) ? { key: "MORTGAGE", label: "Home loan" } : null,
+    a.car && filled(a.carLoanMonthly) ? { key: "CAR_LOAN", label: "Car loan" } : null,
+    filled(a.helperMonthly) ? { key: "HELPER", label: "Helper or nanny" } : null,
+    filled(a.utilitiesMonthly) ? { key: "UTILITIES", label: "DEWA" } : null,
+    filled(a.phoneMonthly) ? { key: "PHONE", label: "Phone and internet" } : null,
+  ].filter((b): b is { key: string; label: string } => b !== null);
+}
+
 // Leave out what doesn't apply, so the core only reads what the parent meant
 function clean(a: Answers): Answers {
   const two = a.parents.length > 1 && a.parents[1].name.trim() !== "";
+  const bills = monthlyBills(a).map((b) => b.key);
   return {
     ...a,
     parents: two ? a.parents : a.parents.slice(0, 1),
     pay: a.pay.filter((p) => p.monthly.trim() !== "" && (p.parent === 0 || two))
-      .map((p) => (p.variable ? p : { ...p, carefulMonth: undefined })),
+      .map((p) => (p.variable ? p : { ...p, carefulMonth: undefined }))
+      .map((p) => (payDayPassed(p.payDay) ? p : { ...p, arrived: undefined })),
     children: a.children.map((c) => (c.inSchool ? c : { ...c, schoolFeeYearly: undefined })),
     carLoanMonthly: a.car ? a.carLoanMonthly : undefined,
+    unpaid: (a.unpaid ?? []).filter((k) => bills.includes(k)),
   };
 }
 
@@ -245,6 +263,17 @@ function Questions({ a, setA, busy, error, onSubmit, onSteps }: {
                 <input type="checkbox" checked={p.variable} onChange={(e) => setPay(k, { variable: e.target.checked })} />
                 <span>It changes month to month (commission or sales)</span>
               </label>
+              {payDayPassed(p.payDay) && p.monthly.trim() !== "" && (
+                <div style={{ display: "grid", gap: 6 }}>
+                  <span>Is this month&apos;s pay in the bank yet?</span>
+                  <div className="chips" role="radiogroup" aria-label={`${who} pay this month`} style={{ marginBottom: 0 }}>
+                    {([[true, "Yes, it's in"], [false, "Not yet"]] as const).map(([v, label]) => (
+                      <button key={label} type="button" role="radio" aria-checked={(p.arrived ?? true) === v}
+                        className={`chip${(p.arrived ?? true) === v ? " on" : ""}`} onClick={() => setPay(k, { arrived: v })}>{label}</button>
+                    ))}
+                  </div>
+                </div>
+              )}
               {p.variable && (
                 <label>
                   A careful month, a slow one (AED, optional)
@@ -283,11 +312,43 @@ function Questions({ a, setA, busy, error, onSubmit, onSteps }: {
             <input inputMode="decimal" value={a.phoneMonthly ?? ""} onChange={(e) => setA({ ...a, phoneMonthly: e.target.value })} placeholder="450" maxLength={14} />
           </label>
         </div>
+        {monthlyBills(a).length > 0 && (
+          <div style={{ display: "grid", gap: 6 }}>
+            <span>Paid already this month? Untick any that are still to pay.</span>
+            {monthlyBills(a).map((b) => {
+              const unpaid = (a.unpaid ?? []).includes(b.key);
+              return (
+                <label className="check" key={b.key}>
+                  <input type="checkbox" checked={!unpaid} onChange={(e) => setA({
+                    ...a, unpaid: e.target.checked ? (a.unpaid ?? []).filter((x) => x !== b.key) : [...(a.unpaid ?? []), b.key],
+                  })} />
+                  <span>{b.label} is paid this month</span>
+                </label>
+              );
+            })}
+          </div>
+        )}
         <label>
           Anything else we should know? (optional)
           <textarea value={a.notes ?? ""} onChange={(e) => setA({ ...a, notes: e.target.value })} maxLength={1500} rows={3}
             placeholder="For example: we pay 300 a month for the gym, and car insurance of 2,400 a year." />
         </label>
+      </section>
+
+      {/* 5. money today */}
+      <section className="panel setup-form">
+        <strong>Money you have today</strong>
+        <span className="muted" style={{ fontSize: 13 }}>So the plan starts from what is really there, not from a full month.</span>
+        <div className="two">
+          <label>
+            In the bank now, all current accounts (AED)
+            <input inputMode="decimal" value={a.bankNow ?? ""} onChange={(e) => setA({ ...a, bankNow: e.target.value })} placeholder="2,500" maxLength={14} required />
+          </label>
+          <label>
+            Cash at home (AED, optional)
+            <input inputMode="decimal" value={a.cashNow ?? ""} onChange={(e) => setA({ ...a, cashNow: e.target.value })} placeholder="None" maxLength={14} />
+          </label>
+        </div>
       </section>
 
       {error && <p className="error" role="alert">{error}</p>}
@@ -381,6 +442,17 @@ function Review({ draft, answers, onBack, onDone }: { draft: InterviewDraft; ans
           <p className="muted" style={{ fontSize: 13, margin: "6px 0 10px" }}>Write the usernames and passwords down now, and give them to each person yourself.</p>
         )}
       </section>
+
+      {d.moneyNow && (
+        <section className="card" style={{ paddingTop: 4, paddingBottom: 4 }}>
+          <span className="card-title" style={{ display: "block", paddingTop: 10 }}>Money you have today</span>
+          <div className="row"><span>In the bank</span><b className="num">{d.moneyNow.bank.text}</b></div>
+          {d.moneyNow.cash.minor > 0 && <div className="row"><span>Cash at home</span><b className="num">{d.moneyNow.cash.text}</b></div>}
+          <p className="muted" style={{ margin: "6px 0 10px", fontSize: 13 }}>
+            Saved as your current account{d.moneyNow.cash.minor > 0 ? " and cash" : ""}. Update them any time in Money, Accounts.
+          </p>
+        </section>
+      )}
 
       {/* money in */}
       <section className="card" style={{ paddingTop: 4, paddingBottom: 4 }}>
