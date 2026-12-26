@@ -1,12 +1,14 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useState } from "react";
+import { useSearchParams } from "next/navigation";
+import { Suspense, useEffect, useState } from "react";
 import { aed, api, MemberView, cur, uaeFeatures } from "@/lib/api";
 import { CardCheck, core, dayLongMonth, useAccounts } from "@/lib/live";
 import { spendCategories } from "@/lib/sample";
 import { AccountPicker, Back, CardWarning, Icon, Loading, Masthead } from "../../../ui";
 import { useSession } from "../../../use-session";
+import { EditPayment } from "./edit-payment";
 
 // Add spending: upload a receipt for anything, or type in a payment that has no receipt
 // (a restaurant, a hotel, a taxi). The core stores it with what paid for it (POST /api/payments),
@@ -14,12 +16,27 @@ import { useSession } from "../../../use-session";
 // "Move money" moves it between the family's own boxes (cash out of the bank, a card bill paid from the bank):
 // the same call with transferToAccountId, which the core records as a transfer, never as spending.
 const CATEGORY: Record<string, string> = {
-  Restaurant: "EATING_OUT", Hotel: "HOTEL", Transport: "TRANSPORT", Groceries: "GROCERIES", Shopping: "SHOPPING", Other: "OTHER",
+  Restaurant: "EATING_OUT", Hotel: "HOTEL", Transport: "TRANSPORT", Groceries: "GROCERIES", Shopping: "SHOPPING",
+  "Paying off a debt": "DEBT", Other: "OTHER",
 };
 const AMOUNT = /^\d+(\.\d{1,2})?$/;
 const NEW_CASH = "new-cash"; // "Cash at home" for a family that has no cash box yet
 
+// ?edit=<payment id> (from a budget's payments, the statement, Chat or just after adding) opens the edit screen instead
 export default function AddSpendingPage() {
+  return (
+    <Suspense fallback={<Loading />}>
+      <AddOrEdit />
+    </Suspense>
+  );
+}
+
+function AddOrEdit() {
+  const edit = useSearchParams().get("edit");
+  return edit ? <EditPayment key={edit} id={edit} /> : <AddSpending />;
+}
+
+function AddSpending() {
   const { me } = useSession("PARENT");
   const [amount, setAmount] = useState("");
   const [category, setCategory] = useState("Restaurant");
@@ -29,6 +46,7 @@ export default function AddSpendingPage() {
   const [forWhom, setForWhom] = useState("Whole family");
   const [error, setError] = useState<string | null>(null);
   const [added, setAdded] = useState<string | null>(null);
+  const [addedId, setAddedId] = useState<string | null>(null);
   const [warning, setWarning] = useState<string | null>(null);
   const { accounts, live } = useAccounts(!!me);
   const [check, setCheck] = useState<CardCheck | null>(null);
@@ -98,6 +116,7 @@ export default function AddSpendingPage() {
         const target = moveTo === NEW_CASH ? (await core.cashBox()).id : moveTo;
         const moved = await core.pay({ amount: amount.trim(), paidFromAccountId: moveFrom, transferToAccountId: target, occurredOn: date || undefined });
         if (moveTo === NEW_CASH) setMoveTo(target);
+        setAddedId(moved.id);
         setAdded(`Moved ${moved.amount.text} from ${from} to ${to}. It's your own money moving, so it isn't spending${toCard ? ", and the card's bill is that much smaller" : ""}.`);
         setWarning(moved.warning);
       } catch (err) {
@@ -105,6 +124,7 @@ export default function AddSpendingPage() {
         return;
       }
     } else {
+      setAddedId(null);
       setAdded(`Moved ${cur()} ${amount.trim()} from ${from} to ${to}. It isn't spending.`);
     }
     setAmount("");
@@ -126,6 +146,7 @@ export default function AddSpendingPage() {
           amount: amount.trim(), description: where ? `${category}: ${where}` : category, category: CATEGORY[category] ?? "OTHER",
           paidFromAccountId: paidFrom, occurredOn: date || undefined,
         });
+        setAddedId(paid.id);
         setAdded(`Added: ${paid.amount.text} for ${what}, paid from ${paid.paidFrom}. `
           + (paid.billPaid ?? "It counts toward this month's budget."));
         setWarning(paid.warning);
@@ -134,6 +155,7 @@ export default function AddSpendingPage() {
         return;
       }
     } else {
+      setAddedId(null);
       setAdded(`Added: ${cur()} ${amount.trim()} for ${what}, paid from ${from}. It counts toward this month's budget.`);
     }
     setAmount("");
@@ -195,7 +217,7 @@ export default function AddSpendingPage() {
         </label>
         <button type="submit" disabled={noAccounts || targets.length < 2 || !moveFrom || !moveTo}>Move it</button>
         {error && <p className="error" role="alert">{error}</p>}
-        {added && <p className="muted" role="status">{added}</p>}
+        {added && <p className="muted" role="status">{added}{addedId && <> <Link href={`/parent/money/add?edit=${addedId}`} className="link">Change it</Link></>}</p>}
         {warning && <p className="warn-line" role="alert"><Icon name="warn" size={16} /><span>{warning}</span></p>}
       </form>
       ) : (
@@ -250,7 +272,7 @@ export default function AddSpendingPage() {
         </fieldset>
         <button type="submit" disabled={noAccounts}>Add it</button>
         {error && <p className="error" role="alert">{error}</p>}
-        {added && <p className="muted" role="status">{added}</p>}
+        {added && <p className="muted" role="status">{added}{addedId && <> <Link href={`/parent/money/add?edit=${addedId}`} className="link">Change it</Link></>}</p>}
         {warning && <p className="warn-line" role="alert"><Icon name="warn" size={16} /><span>{warning}</span></p>}
       </form>
       )}

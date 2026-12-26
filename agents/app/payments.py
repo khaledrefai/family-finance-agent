@@ -45,6 +45,8 @@ _NOT_YET = re.compile(r"\b(plan|planning|budget|limit|under|up to|max|maximum|wa
 
 # The core's payment categories (AccountService.CATEGORIES). Checked in order; first match wins.
 _CATEGORY_WORDS: list[tuple[str, tuple[str, ...]]] = [
+    # Paying back money owed: no monthly budget counts it (core category DEBT)
+    ("DEBT", ("debt", "paid back", "pay back", "paying back", "owed him", "owed her", "owed them", "repaid", "repay")),
     ("HOTEL", ("hotel", "resort", "airbnb", "staycation", "chalet")),
     ("GROCERIES", ("grocery", "groceries", "supermarket", "carrefour", "lulu", "spinneys", "waitrose", "union coop",
                    "coop", "choithrams", "vegetables", "fruit", "milk", "bread", "meat", "chicken", "rice",
@@ -68,7 +70,7 @@ _CATEGORY_WORDS: list[tuple[str, tuple[str, ...]]] = [
 
 _LABELS = {"GROCERIES": "Groceries", "EATING_OUT": "Eating out", "ENTERTAINMENT": "Entertainment",
            "TRANSPORT": "Transport", "SHOPPING": "Shopping", "HOTEL": "Hotel", "HEALTH": "Health", "HOME": "Home",
-           "OTHER": "Other"}
+           "DEBT": "Paying off a debt", "OTHER": "Other"}
 
 _FILLER = {
     "i", "we", "i've", "ive", "we've", "just", "spent", "spend", "paid", "pay", "bought", "buy", "got", "had",

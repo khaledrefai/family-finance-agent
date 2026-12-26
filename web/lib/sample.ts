@@ -280,7 +280,7 @@ export const summary = {
   ],
 };
 
-export const spendCategories = ["Restaurant", "Hotel", "Transport", "Groceries", "Shopping", "Other"];
+export const spendCategories = ["Restaurant", "Hotel", "Transport", "Groceries", "Shopping", "Paying off a debt", "Other"];
 
 // Money buckets (GET /api/plan/buckets once it exists). The accountant suggests each bucket's share,
 // a parent confirms, and the engine works out the amounts. `from`/`to` place each bucket on the

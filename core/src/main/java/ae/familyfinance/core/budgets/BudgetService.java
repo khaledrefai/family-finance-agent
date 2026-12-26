@@ -199,7 +199,7 @@ public class BudgetService {
     }
 
     /** Where a payment came from, in the parent's words. */
-    static String source(String source, String docKind, boolean receipt) {
+    public static String source(String source, String docKind, boolean receipt) {
         boolean statement = "DOCUMENT".equals(source) && (docKind == null
                 || docKind.equals("BANK_STATEMENT") || docKind.equals("CARD_STATEMENT"));
         String from = switch (source) {
@@ -221,6 +221,7 @@ public class BudgetService {
             case "HOME" -> "Home";
             case "HEALTH" -> "Health";
             case "UNPLACED" -> "Not sure where";
+            case "DEBT" -> "Paying off a debt";
             default -> category.charAt(0) + category.substring(1).toLowerCase(java.util.Locale.ROOT).replace('_', ' ');
         };
     }

@@ -221,6 +221,32 @@ export interface BudgetMonth {
   alerts: BudgetLine[];
 }
 
+// A saved payment as the edit screen shows it (GET /api/payments/{id}). move: a move between the family's own boxes.
+// fullEdit false: read from a statement or receipt, so only its budget and shop can change. canDelete: typed in.
+export interface EditablePayment {
+  id: string;
+  move: boolean;
+  occurredOn: string;
+  amount: MoneyView;
+  category: string;
+  categoryLabel: string;
+  description: string;
+  merchant: string | null;
+  paidFromAccountId: string | null;
+  transferToAccountId: string | null;
+  source: string;
+  fullEdit: boolean;
+  canDelete: boolean;
+  billPaid: string | null;
+}
+
+// The core's payment categories (AccountService.CATEGORIES) with the words a parent sees
+export const PAYMENT_CATEGORIES: { key: string; label: string }[] = [
+  { key: "GROCERIES", label: "Groceries" }, { key: "EATING_OUT", label: "Eating out" }, { key: "ENTERTAINMENT", label: "Entertainment" },
+  { key: "TRANSPORT", label: "Transport" }, { key: "SHOPPING", label: "Shopping" }, { key: "HOTEL", label: "Hotel" },
+  { key: "HEALTH", label: "Health" }, { key: "HOME", label: "Home" }, { key: "DEBT", label: "Paying off a debt" }, { key: "OTHER", label: "Other" },
+];
+
 // Every payment in one budget's bar for a month (GET /api/budgets/{category}/spending): the core adds them up
 export interface BudgetSpend {
   id: string;
@@ -461,6 +487,12 @@ export const core = {
     call<{ id: string; paidFrom: string; amount: MoneyView; leftBefore: MoneyView | null; warning: string | null; description: string;
       billPaid?: string | null }>(
       "/api/payments", { method: "POST", body: JSON.stringify(body) }),
+  // A saved payment for the edit screen (Add spending ?edit=<id>), and the correction (only the fields sent change)
+  payment: (id: string) => call<EditablePayment>(`/api/payments/${id}`),
+  changePayment: (id: string, body: { amount?: string; description?: string; merchant?: string; category?: string; paidFromAccountId?: string;
+    occurredOn?: string; transferToAccountId?: string }) =>
+    call<{ id: string; paidFrom: string; amount: MoneyView; category: string; warning: string | null; billPaid?: string | null }>(
+      `/api/payments/${id}`, { method: "PATCH", body: JSON.stringify(body) }),
   // Takes back a payment a parent typed in (Add spending, or told in Chat)
   undoPayment: (id: string) => call<void>(`/api/payments/${id}`, { method: "DELETE" }),
 };

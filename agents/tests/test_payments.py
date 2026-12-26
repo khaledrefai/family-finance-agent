@@ -198,3 +198,8 @@ def test_a_family_with_no_cash_box_gets_one_when_moving_cash(fake_core):
     assert fake_core.payments == [{"amount": "500", "description": "Moved to Cash at home",
                                    "paidFromAccountId": ENBD, "transferToAccountId": new_cash}]
     assert res["reply"].startswith("Moved AED 500 from ENBD current ···4821 to Cash at home")
+
+
+def test_paying_back_a_debt_goes_to_paying_off_a_debt_not_a_budget():
+    assert payments.guess_category("paid back my old debt to Ahmed 1200 from ENBD") == "DEBT"
+    assert payments.guess_category("dinner at the mall 300") == "EATING_OUT"

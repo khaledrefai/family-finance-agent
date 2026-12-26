@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useRef, useState } from "react";
 import { agent, AgentStep } from "@/lib/api";
 import { core, rulesApi } from "@/lib/live";
@@ -160,6 +161,11 @@ export function AgentChat({
                   onClick={() => undo(i, t.recorded!.ids)}>
                   {t.recorded.state === "busy" ? "Undoing…" : "Undo"}
                 </button>
+              )}
+              {t.recorded && t.recorded.state === "saved" && t.recorded.ids.length === 1 && (
+                <Link href={`/parent/money/add?edit=${t.recorded.ids[0]}`} className="link" style={{ justifySelf: "start", fontSize: 14 }}>
+                  Change it (budget, amount, date or what paid)
+                </Link>
               )}
               {t.recorded?.note && <p className="muted" role="status">{t.recorded.note}</p>}
               {t.steps && t.steps.length > 0 && <Steps steps={t.steps} planned={!!t.planned} />}
