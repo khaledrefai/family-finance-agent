@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useEffect, useState } from "react";
-import { aed } from "@/lib/api";
+import { aed, cur } from "@/lib/api";
 import { Buckets, core, fromBuckets, useBuckets } from "@/lib/live";
 import { changeApi, typed } from "@/lib/setup";
 import { gold } from "@/lib/sample";
@@ -210,8 +210,8 @@ function SplitEditor({ onSaved, onCancel }: { onSaved: (b: Buckets) => void; onC
             <span className="muted" style={{ gridColumn: "auto", fontSize: 14 }}>Gets the rest</span>
           ) : (
             <span className="money-input">
-              <span>AED</span>
-              <input inputMode="decimal" aria-label={`${b.label}, AED`} value={typedIn[b.kind] ?? ""}
+              <span>{cur()}</span>
+              <input inputMode="decimal" aria-label={`${b.label}, ${cur()}`} value={typedIn[b.kind] ?? ""}
                 onChange={(e) => setTypedIn({ ...typedIn, [b.kind]: e.target.value })} maxLength={12} />
             </span>
           )}

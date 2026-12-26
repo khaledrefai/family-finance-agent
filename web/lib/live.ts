@@ -7,7 +7,7 @@
 // Nothing here works out money: every amount and share is the engine's, the code only reshapes it.
 
 import { useCallback, useEffect, useState } from "react";
-import { ApiError, call, getToken } from "./api";
+import { ApiError, call, getToken, cur } from "./api";
 import * as sample from "./sample";
 
 // ---------------------------------------------------------------- what the core sends (mirrors core/ records)
@@ -508,7 +508,7 @@ export const dayLongMonth = (iso: string) => DAY_LONG_MONTH.format(new Date(iso 
 const KIND_TO_BAR: Record<string, string> = { total: "total", s1: "s1", s2: "s2", s3: "s3" };
 
 export function fromCashflow(cf: Cashflow) {
-  const savingNames = cf.saving.lines.map((l) => `${l.label.toLowerCase()} ${l.amount.text.replace("AED ", "")}`);
+  const savingNames = cf.saving.lines.map((l) => `${l.label.toLowerCase()} ${l.amount.text.replace(`${cur()} `, "")}`);
   const savingLabel = savingNames.length ? `Saving: ${savingNames.join(" and ")}` : "Saving for goals";
   const monthly: typeof sample.monthly = {
     month: cf.monthLabel,

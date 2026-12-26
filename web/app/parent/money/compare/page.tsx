@@ -4,8 +4,8 @@ import { useEffect, useState } from "react";
 import { core, dayLongMonth, useAccounts } from "@/lib/live";
 import { Comparison, findPrices, Offer } from "@/lib/prices";
 import { PriceResults, PriceSearching } from "../../../price-results";
-import { AccountPicker, Back, CardWarning, Loading, Masthead } from "../../../ui";
-import { useSession } from "../../../use-session";
+import { AccountPicker, Back, CardWarning, Loading, Masthead, UaeOnlyNote } from "../../../ui";
+import { useSession, useUaeFeatures } from "../../../use-session";
 
 // Compare prices before a big purchase: say what it is, the core searches the shops and ranks the offers by
 // payable total, then checks the best one against the family's free cash and the card's next bill.
@@ -13,6 +13,13 @@ import { useSession } from "../../../use-session";
 const IDEAS = ["Air fryer", "Samsung 55-inch TV", "Dyson V8", "Kids scooter"];
 
 export default function ComparePage() {
+  // Price search only works for UAE families paying in dirhams
+  const uae = useUaeFeatures();
+  if (!uae) return <div className="stack"><Back href="/parent/money" label="Money" /><UaeOnlyNote what="Price search" why="It looks for the best price in UAE shops, in dirhams." /></div>;
+  return <ComparePageLive />;
+}
+
+function ComparePageLive() {
   const { me } = useSession("PARENT");
   const { accounts, live } = useAccounts(!!me);
   const [want, setWant] = useState("");

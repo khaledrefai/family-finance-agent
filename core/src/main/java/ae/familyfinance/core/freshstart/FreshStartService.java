@@ -194,8 +194,13 @@ public class FreshStartService {
                 .map(x -> new Due(x.name(), x.on(), x.amount(), x.on().equals(s.today()) ? "Pay day today, not in yet"
                         : "Not in the account yet"))
                 .toList();
+        List<Due> dues = new ArrayList<>(s.engine().duesUntil(until));
+        // Money kept for tax in these accounts isn't money to live on: it is set aside first, like a bill
+        if (s.tax().active() && !s.tax().keptApart() && s.tax().pot().heldInAccounts().isPositive()) {
+            dues.add(0, new Due("Tax pot", s.today().plusDays(1), s.tax().pot().heldInAccounts(), "Kept for tax, not to spend"));
+        }
         return FreshStartEngine.plan(new FreshStartEngine.Facts(s.today(), s.currency(), payOn,
-                next == null ? null : next.nextIncomeLabel(), accounts, s.engine().duesUntil(until), budgets, savings,
+                next == null ? null : next.nextIncomeLabel(), accounts, dues, budgets, savings,
                 coming));
     }
 

@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
-import { api } from "@/lib/api";
+import { api, cur, uaeFeatures } from "@/lib/api";
 import { jarLabel } from "@/lib/live";
 import { Comparison, findPrices, Offer } from "@/lib/prices";
 import { AgentChat } from "../../agent-chat";
@@ -50,6 +50,8 @@ export default function ChildAsk() {
 
   if (!me) return <Loading />;
   const young = me.ageBand === "CHILD_6_9";
+  // Price search looks in UAE shops: outside the UAE (or not in dirhams) a kid types the price themselves
+  const search = uaeFeatures();
 
   function told(saved: { status: string; agentSummary?: string }, what: string, at: "offer" | "form") {
     // A family rule can stop a request before it reaches a parent; the core says which rule and why
@@ -155,20 +157,22 @@ export default function ChildAsk() {
       <BuddySays>
         <p>{mode === "bought"
           ? "Tell me what you bought and how much. I'll keep your picture right, and you get a star."
-          : "Tell me what you want. I'll find the best price, then you can ask a parent for it."}</p>
+          : search ? "Tell me what you want. I'll find the best price, then you can ask a parent for it."
+          : "Tell me what you want and what it costs, and I'll ask a parent for you."}</p>
       </BuddySays>
 
       {mode === "bought" && <>
       <AgentChat
         title="What did you buy?"
-        placeholder="12 dirhams shawarma"
-        suggestions={["12 dirhams shawarma", "8 dirhams chicken wrap", "5 dirhams juice"]}
+        placeholder={search ? "12 dirhams shawarma" : `12 ${cur()} lunch`}
+        suggestions={search ? ["12 dirhams shawarma", "8 dirhams chicken wrap", "5 dirhams juice"]
+          : [`12 ${cur()} lunch`, `8 ${cur()} comic`, `5 ${cur()} juice`]}
       />
 
       </>}
 
       {mode === "want" && <>
-      <section className="panel" aria-label="Something you want">
+      {search && <section className="panel" aria-label="Something you want">
         <strong>Something you want</strong>
         <form
           onSubmit={(e) => {
@@ -187,7 +191,7 @@ export default function ChildAsk() {
             </button>
           ))}
         </div>
-      </section>
+      </section>}
 
       {finding && <CamelSearching step={step} />}
 
@@ -219,7 +223,7 @@ export default function ChildAsk() {
         </section>
       )}
 
-      {own ? (
+      {own || !search ? (
       <form className="panel" onSubmit={submit}>
         <strong>Ask a parent for it yourself</strong>
         <label>
@@ -227,7 +231,7 @@ export default function ChildAsk() {
           <input value={title} onChange={(e) => setTitle(e.target.value)} required />
         </label>
         <label>
-          Price in AED
+          Price in {cur()}
           <input inputMode="decimal" placeholder="300 or 12.50" value={amount} onChange={(e) => setAmount(e.target.value)} required />
         </label>
         <button type="submit" disabled={sending}>{sending ? "Sending…" : "Send to a parent"}</button>

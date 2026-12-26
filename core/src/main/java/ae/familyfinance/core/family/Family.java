@@ -24,6 +24,10 @@ public class Family {
     @Column(nullable = false, length = 3)
     private String currency;
 
+    @JdbcTypeCode(SqlTypes.CHAR)
+    @Column(nullable = false, length = 2)
+    private String country;
+
     @Column(name = "is_demo", nullable = false)
     private boolean demo;
 
@@ -39,6 +43,8 @@ public class Family {
     public UUID getId() { return id; }
     public String getName() { return name; }
     public String getCurrency() { return currency; }
+    /** ISO 3166 alpha-2, "AE" by default. See {@link Countries}. */
+    public String getCountry() { return country; }
     public boolean isDemo() { return demo; }
     /** The demo family is always set up: a reseed recreates its row without the date. */
     public boolean isSetupDone() { return demo || setupDoneAt != null; }

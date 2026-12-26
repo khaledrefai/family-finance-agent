@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useEffect, useState } from "react";
-import { aed } from "@/lib/api";
+import { aed, uaeFeatures } from "@/lib/api";
 import { core, Goal, PlanOptions, shortText, useAccounts, useBuckets, useMoney } from "@/lib/live";
 import { planOptions as samplePlanOptions, planSplit, planSteps as sampleSteps } from "@/lib/sample";
 import { Loading, Masthead, SampleNote, StackBar, TRUST, WhySheet } from "../../ui";
@@ -110,6 +110,7 @@ export default function PlanPage() {
           <Link href="/parent/plan/goals" className="row calc-link"><span>Family goals <span className="muted">· amount, date, add or remove</span></span><span aria-hidden="true">›</span></Link>
           <Link href="/parent/money/budgets/change" className="row calc-link"><span>Budgets and pocket money</span><span aria-hidden="true">›</span></Link>
           <Link href="/parent/plan/income-bills" className="row calc-link"><span>Income and bills</span><span aria-hidden="true">›</span></Link>
+          <Link href="/parent/plan/tax" className="row calc-link"><span>Tax pot <span className="muted">· pay tax isn&apos;t taken out of</span></span><span aria-hidden="true">›</span></Link>
           <Link href="/parent/plan/buckets" className="row calc-link"><span>Money buckets <span className="muted">· the split</span></span><span aria-hidden="true">›</span></Link>
         </div>
       </section>
@@ -125,6 +126,7 @@ export default function PlanPage() {
         />
       </Link>
 
+      {uaeFeatures() ? <>
       <Link href="/parent/plan/meals" className="card" style={{ display: "grid", gap: 4, color: "inherit", textDecoration: "none" }}>
         <div className="row" style={{ padding: 0 }}>
           <span className="card-title">Weekly dinners</span>
@@ -140,6 +142,12 @@ export default function PlanPage() {
         </div>
         <span className="muted">Days out that fit the entertainment budget, priced for the whole family.</span>
       </Link>
+      </> : (
+        <p className="muted" style={{ fontSize: 14 }}>
+          Weekly dinners and family outings use UAE prices and places, so they are off outside the UAE for now.{" "}
+          <Link href="/parent/family/place" className="link">Country and currency</Link>
+        </p>
+      )}
 
       <section id="goals-long-term" className="card" style={{ display: "grid", gap: 6 }}>
         <div className="row" style={{ padding: 0 }}>

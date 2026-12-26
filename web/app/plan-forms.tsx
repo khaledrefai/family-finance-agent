@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { aed } from "@/lib/api";
+import { aed, cur, uaeFeatures } from "@/lib/api";
 import { MemberView } from "@/lib/api";
 import { CommitmentView, setupApi, Starter, typed } from "@/lib/setup";
 import { Icon, Loading, TRUST } from "./ui";
@@ -69,7 +69,7 @@ export function IncomeAddForm({ parents, title, quiet, onAdded }: {
       </label>
       <div className="two">
         <label>
-          {f.kind === "VARIABLE" ? "A usual month (AED)" : "Take-home a month (AED)"}
+          {f.kind === "VARIABLE" ? `A usual month (${cur()})` : `Take-home a month (${cur()})`}
           <input inputMode="decimal" value={f.amount} onChange={set("amount")} placeholder="24,000" maxLength={14} required />
         </label>
         <label>
@@ -79,7 +79,7 @@ export function IncomeAddForm({ parents, title, quiet, onAdded }: {
       </div>
       {f.kind === "VARIABLE" && (
         <label>
-          A careful month to plan on (AED)
+          A careful month to plan on ({cur()})
           <input inputMode="decimal" value={f.baseOverride} onChange={set("baseOverride")} placeholder="A low month, like 6,500" maxLength={14} required />
           <span className="muted" style={{ fontWeight: 400 }}>The plan uses this, so a slow month doesn&apos;t break it. A good month is extra.</span>
         </label>
@@ -96,7 +96,9 @@ export const BILL_KINDS: { kind: string; label: string; name: string; frequency:
   { kind: "RENT", label: "Rent", name: "Rent", frequency: "QUARTERLY" },
   { kind: "SCHOOL_FEES", label: "School fees", name: "School fees", frequency: "TERMLY" },
   { kind: "LOAN", label: "Loan (car, personal)", name: "Car loan", frequency: "MONTHLY" },
-  { kind: "UTILITY", label: "DEWA, cooling, gas", name: "DEWA", frequency: "MONTHLY" },
+  // DEWA is Dubai's; elsewhere the same bill gets a plain name
+  { kind: "UTILITY", get label() { return uaeFeatures() ? "DEWA, cooling, gas" : "Electricity, water, gas"; },
+    get name() { return uaeFeatures() ? "DEWA" : "Electricity and water"; }, frequency: "MONTHLY" },
   { kind: "TELECOM", label: "Phone and internet", name: "Phone and internet", frequency: "MONTHLY" },
   { kind: "INSURANCE", label: "Insurance", name: "Insurance", frequency: "YEARLY" },
   { kind: "SUBSCRIPTION", label: "Subscription", name: "Streaming", frequency: "MONTHLY" },
@@ -144,7 +146,7 @@ export function BillAddForm({ onAdded }: { onAdded: (bill: CommitmentView) => vo
           <input value={f.name} onChange={(e) => setF({ ...f, name: e.target.value })} maxLength={120} required />
         </label>
         <label>
-          Each payment (AED)
+          Each payment ({cur()})
           <input inputMode="decimal" value={f.amount} onChange={(e) => setF({ ...f, amount: e.target.value })} placeholder="30,000" maxLength={14} required />
         </label>
       </div>
@@ -162,7 +164,7 @@ export function BillAddForm({ onAdded }: { onAdded: (bill: CommitmentView) => vo
       </div>
       {f.frequency !== "MONTHLY" && (
         <label>
-          Already put aside for the next one (AED, optional)
+          Already put aside for the next one ({cur()}, optional)
           <input inputMode="decimal" value={f.reserved} onChange={(e) => setF({ ...f, reserved: e.target.value })} placeholder="0" maxLength={14} />
         </label>
       )}
@@ -250,8 +252,8 @@ export function BudgetsForm({ load, lede, saveLabel, onSaved, onBack }: {
           <div className="setup-line" key={l.category}>
             <span><b>{l.label}</b> · {l.bucket === "FUN" ? "fun" : "everyday"}</span>
             <span className="money-input">
-              <span>AED</span>
-              <input inputMode="decimal" aria-label={`${l.label} a month, AED`} value={lines[l.category] ?? ""}
+              <span>{cur()}</span>
+              <input inputMode="decimal" aria-label={`${l.label} a month, ${cur()}`} value={lines[l.category] ?? ""}
                 onChange={(e) => setLines({ ...lines, [l.category]: e.target.value })} maxLength={12} />
             </span>
             <span className="muted">{l.reason}</span>
@@ -266,8 +268,8 @@ export function BudgetsForm({ load, lede, saveLabel, onSaved, onBack }: {
             <div className="setup-line" key={p.memberId}>
               <span><b>{p.name}</b></span>
               <span className="money-input">
-                <span>AED</span>
-                <input inputMode="decimal" aria-label={`${p.name}'s pocket money a week, AED`} value={pocket[p.memberId] ?? ""}
+                <span>{cur()}</span>
+                <input inputMode="decimal" aria-label={`${p.name}'s pocket money a week, ${cur()}`} value={pocket[p.memberId] ?? ""}
                   onChange={(e) => setPocket({ ...pocket, [p.memberId]: e.target.value })} maxLength={8} />
               </span>
               <span className="muted">{p.reason}. Paid into their wallet as demo money.</span>

@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, useState } from "react";
-import { aed, plain } from "@/lib/api";
+import { aed, plain, cur } from "@/lib/api";
 import { accounts as sampleAccounts, cardCheck, SAMPLE_NOTE } from "@/lib/sample";
 
 // Shared pieces for the parent and kid screens: tab bars, icons, draft cards, the "Why this?" sheet
@@ -206,12 +206,24 @@ export function SampleNote({ live = false }: { live?: boolean }) {
   return live ? null : <p className="sample">{SAMPLE_NOTE}</p>;
 }
 
+// A part of the app that only works for UAE families paying in dirhams, said plainly instead of half working.
+export function UaeOnlyNote({ what, why }: { what: string; why: string }) {
+  return (
+    <section className="card" style={{ display: "grid", gap: 6 }}>
+      <p className="card-title">{what} is for the UAE only, for now</p>
+      <p className="muted">{why} Your family isn&apos;t set to the UAE with dirhams, so it&apos;s switched off. Everything else,
+        budgets, bills, goals and the kids&apos; money, works in {cur()}.</p>
+      <a href="/parent/family/place" className="link">Country and currency ›</a>
+    </section>
+  );
+}
+
 export const TRUST = "Worked out exactly by the app, not guessed by the AI.";
 
 export function BigAmount({ minor }: { minor: number }) {
   return (
     <p className="big">
-      <span className="cur">AED</span>
+      <span className="cur">{cur()}</span>
       {plain(minor)}
     </p>
   );

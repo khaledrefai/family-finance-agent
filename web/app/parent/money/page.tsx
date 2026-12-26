@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useEffect } from "react";
-import { aed } from "@/lib/api";
+import { aed, cur, uaeFeatures } from "@/lib/api";
 import { useMoney, useWealth } from "@/lib/live";
 import { Icon, Loading, MonthColumns, SampleNote, TRUST, Waterfall } from "../../ui";
 import { useSession } from "../../use-session";
@@ -27,13 +27,13 @@ export default function MoneyPage() {
     <div className="stack">
       <MoneyHeader sub={`${monthly.month} · from your confirmed income and commitments`} />
 
-      <Link href="/parent/money/compare" className="card compare-entry">
+      {uaeFeatures() && <Link href="/parent/money/compare" className="card compare-entry">
         <Icon name="tag" size={24} />
         <span>
           <b>Buying something big?</b>
           <span className="muted" style={{ display: "block" }}>Compare the shops&apos; prices, see if it fits this month, then log it.</span>
         </span>
-      </Link>
+      </Link>}
 
       <section className="card" style={{ display: "grid", gap: 10 }}>
         <div>
@@ -57,7 +57,7 @@ export default function MoneyPage() {
           <div className="row"><span>Everyday budgets</span><b>{aed(-monthly.everydayMinor)}</b></div>
           <div className="row total"><span>Free cash</span><b>{aed(monthly.freeMinor)}</b></div>
         </details>
-        <p className="trust">All amounts in AED. {TRUST}</p>
+        <p className="trust">All amounts in {cur()}. {TRUST}</p>
         <Link href="/parent/plan/buckets" className="link">See the same money as buckets</Link>
       </section>
 

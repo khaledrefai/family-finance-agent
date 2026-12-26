@@ -2,8 +2,9 @@
 
 import Link from "next/link";
 import { useEffect, useState } from "react";
-import { aed, api, MemberView, plain } from "@/lib/api";
+import { aed, api, MemberView, plain, cur } from "@/lib/api";
 import { FamilyRule, rulesApi } from "@/lib/live";
+import { COUNTRIES } from "@/lib/place";
 import { FoodProfile, mealsApi } from "@/lib/meals";
 import { kids } from "@/lib/sample";
 import { KidMonth, summaryApi } from "@/lib/summary";
@@ -75,6 +76,16 @@ export default function FamilyPage() {
         <span className="feedback-go" aria-hidden="true">›</span>
       </Link>
 
+      <Link href="/parent/family/place" className="card" style={{ display: "flex", justifyContent: "space-between", alignItems: "center", color: "inherit", textDecoration: "none" }}>
+        <span>
+          <b>Country and currency</b>
+          <span className="muted" style={{ display: "block" }}>
+            {COUNTRIES.find((c) => c.code === me.country)?.name ?? me.country} · {me.currency}
+          </span>
+        </span>
+        <span className="link" aria-hidden="true">Change ›</span>
+      </Link>
+
       <section className="card" style={{ paddingTop: 4, paddingBottom: 4 }}>
         <div className="rows">
           {members.map((m) => {
@@ -83,7 +94,7 @@ export default function FamilyPage() {
             const goalLine = kid
               ? `${kid.goal[0].toUpperCase()}${kid.goal.slice(1)}: ${aed(kid.savedMinor)} of ${plain(kid.goalMinor)}, ${kid.percent}%`
               : page?.goalName && page.goalTarget
-                ? `${page.goalName}: ${page.goalSaved?.text ?? "AED 0"} of ${page.goalTarget.text.replace("AED ", "")}, ${page.goalPercent ?? 0}%`
+                ? `${page.goalName}: ${page.goalSaved?.text ?? `${cur()} 0`} of ${page.goalTarget.text.replace(`${cur()} `, "")}, ${page.goalPercent ?? 0}%`
                 : "No goal yet";
             const percent = kid?.percent ?? (page?.goalName ? page.goalPercent ?? 0 : null);
             return (
@@ -175,8 +186,8 @@ export default function FamilyPage() {
         <AgentChat
           title="Write a rule in your own words"
           placeholder="No energy drinks for the kids"
-          suggestions={["No energy drinks for the kids", "Anything over AED 100 needs me",
-            `${members.find((m) => m.role === "CHILD")?.displayName ?? "The kids"}: snacks up to AED 50 a month`]}
+          suggestions={["No energy drinks for the kids", `Anything over ${cur()} 100 needs me`,
+            `${members.find((m) => m.role === "CHILD")?.displayName ?? "The kids"}: snacks up to ${cur()} 50 a month`]}
           source="The app checks the typed rule on every request. The AI only reads your words."
           onReply={loadRules}
         />

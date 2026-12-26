@@ -111,7 +111,7 @@ _TOOLS: dict[str, tuple[str, dict, set[str], bool]] = {
         "can_we_afford",
         "Gatekeeper agent: checks one purchase with a price against the money engine (free cash until the next pay, "
         "the card bill, or a child's wallet) and the family rules (allergens, blocked things, limits). Saves nothing.",
-        "what and how much, with the amount in AED as the person wrote it, e.g. \"a weekend away for AED 1,200\""),
+        "what and how much, with the amount as the person wrote it (in the family's currency), e.g. \"a weekend away for 1,200\""),
         {"PARENT", "CHILD"}, False),
     "find_best_price": ("Shopper", _words_tool(
         "find_best_price",
@@ -176,7 +176,7 @@ def _run_tool(name: str, words: str, core: CoreClient, run: CoreClient, me: Me,
     if name == "record_payment":
         return bookkeeper.record_payment(core, me, words)
     if name == "can_we_afford":
-        return gatekeeper.handle(core, me, words) or "There is no amount in that. Ask with a price, like AED 300."
+        return gatekeeper.handle(core, me, words) or "There is no amount in that. Ask with a price, like 300."
     if name == "find_best_price":
         return shopper.handle(core, me, words, model)
     if name == "draft_family_rule":

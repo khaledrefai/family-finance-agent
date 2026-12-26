@@ -11,6 +11,10 @@ import ae.familyfinance.core.plan.CashflowEngine.Dated;
 import ae.familyfinance.core.plan.CashflowEngine.Facts;
 import ae.familyfinance.core.plan.CashflowEngine.GoalFact;
 import ae.familyfinance.core.plan.CashflowEngine.IncomeFact;
+import ae.familyfinance.core.tax.TaxEngine;
+import ae.familyfinance.core.tax.TaxEngine.TaxedIncome;
+import ae.familyfinance.core.tax.TaxRules;
+import ae.familyfinance.core.money.Money;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Component;
 
@@ -26,6 +30,10 @@ import java.util.UUID;
 /**
  * Loads everything the money engine needs for one family, in one place, and builds the engines from it.
  * Only ACTIVE records count: drafts an agent filled in are ignored until a parent confirms them.
+ *
+ * <p>An income with a tax share ({@code income.tax_aside_pct}) is handed to the engines as what is left once the
+ * share is kept, so every plan, bucket and budget check uses that. The pot itself is worked out here too: the part
+ * already in the typed balances is taken off what is free now, unless the family moves it to a savings account.
  */
 @Component
 public class MoneyFacts {
@@ -45,11 +53,23 @@ public class MoneyFacts {
         }
     }
 
-    /** One family's money facts at one moment, plus the engines built from them. */
+    /** The family's tax pot: its settings and the pot worked out from them. {@code pot} is null when no income has a share. */
+    public record Tax(String country, TaxRules.Rule rule, boolean keptApart, LocalDate ownDueOn,
+                      List<TaxedIncome> incomes, TaxEngine.Pot pot) {
+
+        public boolean active() {
+            return pot != null;
+        }
+    }
+
+    /**
+     * One family's money facts at one moment, plus the engines built from them. {@code incomes} are as the plan uses
+     * them: after any tax share is kept.
+     */
     public record Snapshot(UUID familyId, LocalDate today, String currency, List<IncomeFact> incomes,
                            List<CommitmentFact> commitments, List<BudgetFact> budgets, List<GoalFact> goals,
                            List<AccountFact> accounts, Map<UUID, List<CardLine>> cardLines,
-                           Map<UUID, Bill> bills, CashflowEngine engine) {
+                           Map<UUID, Bill> bills, CashflowEngine engine, Tax tax) {
 
         public Card card(AccountFact a) {
             return MoneyFacts.card(a, currency);
@@ -66,9 +86,12 @@ public class MoneyFacts {
 
     public Snapshot load(UUID family) {
         LocalDate today = LocalDate.now(clock);
-        String currency = db.sql("SELECT currency FROM family WHERE id = ?").param(family).query(String.class).single();
+        String[] place = db.sql("SELECT currency, country FROM family WHERE id = ?").param(family)
+                .query((rs, n) -> new String[]{rs.getString(1), rs.getString(2)}).single();
+        String currency = place[0];
 
-        List<IncomeFact> incomes = incomes(family);
+        List<TaxedIncome> taxed = new ArrayList<>();
+        List<IncomeFact> incomes = incomes(family, taxed);
         List<CommitmentFact> commitments = commitments(family);
         List<BudgetFact> budgets = budgets(family);
         List<GoalFact> goals = familyGoals(family);
@@ -96,9 +119,37 @@ public class MoneyFacts {
                 }
             }
         }
-        CashflowEngine engine = new CashflowEngine(new Facts(today, currency, incomes, commitments, budgets, goals,
-                spendable, dues, balancesAsOf, arrived(family, today)));
-        return new Snapshot(family, today, currency, incomes, commitments, budgets, goals, accounts, cardLines, bills, engine);
+        java.util.Set<CashflowEngine.Arrived> arrived = arrived(family, today);
+        Facts facts = new Facts(today, currency, incomes, commitments, budgets, goals, spendable, dues, balancesAsOf, arrived);
+        CashflowEngine engine = new CashflowEngine(facts);
+        Tax tax = tax(family, place[1], taxed, engine, today, currency);
+        if (tax.active() && !tax.keptApart() && tax.pot().heldInAccounts().isPositive()) {
+            engine = new CashflowEngine(new Facts(today, currency, incomes, commitments, budgets, goals, spendable, dues,
+                    balancesAsOf, arrived, tax.pot().heldInAccounts().minor()));
+        }
+        return new Snapshot(family, today, currency, incomes, commitments, budgets, goals, accounts, cardLines, bills,
+                engine, tax);
+    }
+
+    /** The tax pot. Pay the engine still counts as arriving isn't in the balance yet, so its share isn't held there. */
+    private Tax tax(UUID family, String country, List<TaxedIncome> taxed, CashflowEngine engine, LocalDate today, String currency) {
+        TaxRules.Rule rule = TaxRules.forCountry(country);
+        record Settings(boolean keptApart, LocalDate ownDueOn) {
+        }
+        Settings settings = db.sql("SELECT kept_apart, own_due_on FROM tax_settings WHERE family_id = ?").param(family)
+                .query((rs, n) -> new Settings(rs.getBoolean(1), rs.getObject(2, LocalDate.class))).optional()
+                .orElse(new Settings(false, null));
+        if (taxed.isEmpty()) {
+            return new Tax(country, rule, settings.keptApart(), settings.ownDueOn(), List.of(), null);
+        }
+        java.util.Set<CashflowEngine.Arrived> pending = new java.util.HashSet<>();
+        engine.payPending().forEach(p -> pending.add(new CashflowEngine.Arrived(p.incomeId(), p.on())));
+        List<Dated> payments = db.sql("SELECT paid_on, amount_minor FROM tax_payment WHERE family_id = ? ORDER BY paid_on")
+                .param(family).query((rs, n) -> new Dated(rs.getObject(1, LocalDate.class), rs.getLong(2), null)).list();
+        LocalDate own = settings.ownDueOn() != null && !settings.ownDueOn().isBefore(today) ? settings.ownDueOn() : null;
+        LocalDate due = own != null ? own : TaxRules.nextDue(rule, today);
+        TaxEngine.Pot pot = TaxEngine.pot(taxed, payments, pending, today, currency, due);
+        return new Tax(country, rule, settings.keptApart(), settings.ownDueOn(), List.copyOf(taxed), pot);
     }
 
     static Card card(AccountFact a, String currency) {
@@ -117,7 +168,8 @@ public class MoneyFacts {
                 .list());
     }
 
-    private List<IncomeFact> incomes(UUID family) {
+    /** Incomes as the plan uses them (after any tax share); those with a share are also added to {@code taxed}, as typed. */
+    private List<IncomeFact> incomes(UUID family, List<TaxedIncome> taxed) {
         Map<UUID, List<Dated>> receipts = new HashMap<>();
         db.sql("""
                 SELECT r.income_id, r.received_on, r.amount_minor
@@ -130,15 +182,33 @@ public class MoneyFacts {
                     return null;
                 }).list();
         return db.sql("""
-                SELECT id, name, kind, amount_minor, frequency, next_on, base_override_minor
+                SELECT id, name, kind, amount_minor, frequency, next_on, base_override_minor, tax_aside_pct, tax_aside_since
                 FROM income WHERE family_id = ? AND status = 'ACTIVE' ORDER BY amount_minor DESC, name
                 """).param(family)
                 .query((rs, n) -> {
                     UUID id = rs.getObject(1, UUID.class);
-                    return new IncomeFact(id, rs.getString(2), IncomeKind.valueOf(rs.getString(3)), rs.getLong(4),
+                    IncomeFact typed = new IncomeFact(id, rs.getString(2), IncomeKind.valueOf(rs.getString(3)), rs.getLong(4),
                             Frequency.valueOf(rs.getString(5)), rs.getObject(6, LocalDate.class),
                             rs.getObject(7, Long.class), receipts.getOrDefault(id, List.of()));
+                    Integer pct = rs.getObject(8, Integer.class);
+                    if (pct == null || pct <= 0) {
+                        return typed;
+                    }
+                    taxed.add(new TaxedIncome(typed, pct, rs.getObject(9, LocalDate.class)));
+                    return afterTax(typed, pct);
                 }).list();
+    }
+
+    /** The income the plan counts once the tax share is kept: the amount, the careful month and each month paid. */
+    static IncomeFact afterTax(IncomeFact i, int pct) {
+        return new IncomeFact(i.id(), i.name(), i.kind(), net(i.amountMinor(), pct), i.frequency(), i.nextOn(),
+                i.baseOverrideMinor() == null ? null : net(i.baseOverrideMinor(), pct),
+                i.receipts().stream().map(r -> new Dated(r.on(), net(r.minor(), pct), r.label())).toList());
+    }
+
+    private static long net(long minor, int pct) {
+        // The currency doesn't change the sum; only the minor units are kept
+        return TaxEngine.afterTax(new Money(minor, Money.AED), pct).minor();
     }
 
     private List<CommitmentFact> commitments(UUID family) {
