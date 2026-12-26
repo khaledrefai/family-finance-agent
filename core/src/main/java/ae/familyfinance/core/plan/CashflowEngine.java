@@ -816,8 +816,19 @@ public final class CashflowEngine {
             why.add(new Line("Kept for " + o.commitment().name() + " on " + DAY_MONTH.format(o.on()) + ", its reserve is short",
                     view(o.shortBy().negate()), null));
         }
-        return new UntilNextIncome(next, label, view(free), why, payPending().stream()
-                .map(x -> new Cashflow.PayPending(x.incomeId(), x.name(), x.on(), view(x.amount()))).toList());
+        List<PayPending> pending = payPending();
+        if (pending.isEmpty()) {
+            return new UntilNextIncome(next, label, view(free), why, List.of(), null);
+        }
+        // Pay that hasn't landed can't be spent yet: until a parent says it's in, what is free now is never more than
+        // the money really in the accounts. What is free once it lands is shown on its own.
+        Money inHand = money(f.spendableNowMinor());
+        Money now = free.min(inHand);
+        if (now.compareTo(free) < 0) {
+            why.add(new Line("Until it arrives, only what is in your accounts can be spent", view(now.minus(free)), null));
+        }
+        return new UntilNextIncome(next, label, view(now), why, pending.stream()
+                .map(x -> new Cashflow.PayPending(x.incomeId(), x.name(), x.on(), view(x.amount()))).toList(), view(free));
     }
 
     /**

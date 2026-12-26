@@ -55,6 +55,8 @@ export interface Cashflow {
     nextIncomeOn: string | null; nextIncomeLabel: string | null; free: MoneyView; why: PlanLine[];
     /** Pay that has come but isn't in the typed balance yet: still added until a parent says it's in. */
     payPending?: PayPending[];
+    /** While pay is pending: what is free until the next pay day once it lands. `free` is then capped at the money there now. */
+    freeAfterPay?: MoneyView | null;
   };
   nextCommitment: Upcoming | null;
   upcoming: Upcoming[];

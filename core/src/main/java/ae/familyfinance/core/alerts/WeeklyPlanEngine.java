@@ -50,12 +50,24 @@ public final class WeeklyPlanEngine {
         Money free = untilPay == null ? Money.zero(currency) : new Money(untilPay.free().minor(), currency);
         // Pay day within the week: the whole "free until pay day", to the dirham, so it matches Today's big number.
         // Otherwise a week's share, rounded down to AED 10.
-        Money week = !free.isPositive() ? Money.zero(currency)
-                : weekDays == daysToPay ? free.roundedDownTo(100)
-                : free.scaled(weekDays, daysToPay).roundedDownTo(ROUND_TO_MINOR);
+        // Pay that has come but isn't in the account yet: the week's share is of what is free once it lands, but never
+        // more than the money really there now.
+        Money after = untilPay == null || untilPay.freeAfterPay() == null ? null
+                : new Money(untilPay.freeAfterPay().minor(), currency);
+        Money base = after != null ? after : free;
+        Money week = !free.isPositive() || !base.isPositive() ? Money.zero(currency)
+                : weekDays == daysToPay ? base.roundedDownTo(100)
+                : base.scaled(weekDays, daysToPay).roundedDownTo(ROUND_TO_MINOR);
+        if (after != null) {
+            week = week.min(free.roundedDownTo(100));
+        }
 
         String headline;
-        if (!free.isPositive()) {
+        if (after != null && free.isPositive()) {
+            headline = MoneyView.of(week).text() + " is free to spend this week. "
+                    + untilPay.payPending().get(0).name() + " isn't in the account yet, so it can't be more than "
+                    + MoneyView.of(free).text() + " until it is.";
+        } else if (!free.isPositive()) {
             headline = "Nothing is free to spend this week: the money until pay day is already taken by bills.";
         } else if (daysToPay <= WEEK) {
             headline = MoneyView.of(week).text() + " is free to spend until pay day on " + SHORT.format(pay) + ".";

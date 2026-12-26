@@ -15,7 +15,7 @@ Information only, not financial advice.
 import calendar
 import re
 
-from .core_client import CoreClient, CoreError, Me, Role, Share
+from .core_client import CoreClient, CoreError, Me, Role, Share, pay_pending_text
 from .llm import Llm, LlmResult, llm as default_llm, numbers_ok
 
 KINDS = ["COMMITMENTS", "EVERYDAY", "GOALS", "INVEST_ASIDE", "FUN", "GIVING"]
@@ -104,6 +104,9 @@ def _facts(cf, shares: list[Share], options, first_plan: bool = False) -> list[s
     ]
     if u.nextIncomeOn and not first_plan:
         facts.append(f"Free until the next pay ({u.nextIncomeLabel}, {u.nextIncomeOn.day} {u.nextIncomeOn:%b}): {u.free.text}.")
+        pending = pay_pending_text(u)
+        if pending:
+            facts.append(pending)
     if cf.nextCommitment:
         n = cf.nextCommitment
         facts.append(f"Next bill: {n.name}, {n.amount.text}, on {n.dueOn.day} {n.dueOn:%b}.")
@@ -143,7 +146,11 @@ def _template(cf, options, first_plan: bool = False) -> str:
     else:
         parts = [f"This month {cf.free.text} is free after commitments and everyday budgets, and {cf.spare.text} is spare after goal saving."]
     if u.nextIncomeOn and not first_plan:
-        parts.append(f"Until {u.nextIncomeLabel} arrives on {u.nextIncomeOn.day} {u.nextIncomeOn:%b}, {u.free.text} is free.")
+        pending = pay_pending_text(u)
+        if pending:
+            parts.append(pending)
+        else:
+            parts.append(f"Until {u.nextIncomeLabel} arrives on {u.nextIncomeOn.day} {u.nextIncomeOn:%b}, {u.free.text} is free.")
     tight = [_month_name(m.month) for m in cf.months if m.tight]
     if tight:
         parts.append("Watch " + " and ".join(tight) + ": a big payment comes before its reserve is full.")

@@ -158,8 +158,11 @@ public class AffordabilityService {
         List<String> facts = new ArrayList<>();
         String amountText = MoneyView.of(amount).text();
         facts.add("It costs " + amountText + ".");
-        String until = flow.untilNextIncome().nextIncomeOn() == null ? "Free now: "
-                : "Free until pay day on " + day(flow.untilNextIncome().nextIncomeOn()) + ": ";
+        Cashflow.UntilNextIncome u = flow.untilNextIncome();
+        boolean payNotIn = u != null && u.payPending() != null && !u.payPending().isEmpty();
+        String until = payNotIn ? "Free now, while " + u.payPending().get(0).name() + " isn't in the account yet: "
+                : u == null || u.nextIncomeOn() == null ? "Free now: "
+                : "Free until pay day on " + day(u.nextIncomeOn()) + ": ";
         facts.add(free.isNegative()
                 ? "Nothing is free " + (flow.untilNextIncome().nextIncomeOn() == null ? "now" : "until pay day on "
                         + day(flow.untilNextIncome().nextIncomeOn())) + ": bills and budgets already need "
@@ -167,6 +170,10 @@ public class AffordabilityService {
                 : until + MoneyView.of(free).text() + (after.isNegative()
                 ? ". That is " + MoneyView.of(after.negate()).text() + " less than this costs."
                 : ", and " + MoneyView.of(after).text() + " after this."));
+        if (payNotIn && u.freeAfterPay() != null) {
+            facts.add("Once " + u.payPending().get(0).name() + " is in, " + u.freeAfterPay().text()
+                    + " is free until pay day on " + day(u.nextIncomeOn()) + ".");
+        }
         String next = null;
         if (flow.nextCommitment() != null) {
             Cashflow.Upcoming c = flow.nextCommitment();

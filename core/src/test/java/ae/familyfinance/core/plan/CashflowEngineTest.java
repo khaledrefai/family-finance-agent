@@ -182,21 +182,25 @@ class CashflowEngineTest {
             assertThat(p.on()).isEqualTo(PAY_DAY);
             assertThat(p.amount().minor()).isEqualTo(2_500_000);
         });
-        assertThat(until.free().minor()).isEqualTo(200_000 + 2_500_000 - 1_500_000 - 300_000);
+        // Once it lands: AED 2,000 + 25,000 - 15,000 rent - 3,000 groceries
+        assertThat(until.freeAfterPay().minor()).isEqualTo(200_000 + 2_500_000 - 1_500_000 - 300_000);
         assertThat(until.why()).anyMatch(l -> l.label().equals("Salary of 26 Dec, not in your balance yet"));
+        // Until then, never more than the AED 2,000 really in the account (and never below zero just for the rent)
+        assertThat(until.free().minor()).isEqualTo(200_000);
         // Same answer when the balance was typed early on pay day itself
-        assertThat(payDay(PAY_DAY, PAY_DAY, java.util.Set.of(), pay).summary().untilNextIncome().free())
-                .isEqualTo(until.free());
+        assertThat(payDay(PAY_DAY, PAY_DAY, java.util.Set.of(), pay).summary().untilNextIncome().freeAfterPay())
+                .isEqualTo(until.freeAfterPay());
     }
 
     @Test
     void once_the_salary_is_in_it_is_not_counted_twice() {
         IncomeFact pay = salary(2_500_000, PAY_DAY);
-        long pending = payDay(PAY_DAY, PAY_DAY.minusDays(1), java.util.Set.of(), pay).summary().untilNextIncome().free().minor();
+        long pending = payDay(PAY_DAY, PAY_DAY.minusDays(1), java.util.Set.of(), pay).summary().untilNextIncome().freeAfterPay().minor();
         // A parent said "it's in"
         CashflowEngine said = payDay(PAY_DAY, PAY_DAY, java.util.Set.of(new CashflowEngine.Arrived(pay.id(), PAY_DAY)), pay);
         assertThat(said.payPending()).isEmpty();
         assertThat(said.summary().untilNextIncome().free().minor()).isEqualTo(pending - 2_500_000);
+        assertThat(said.summary().untilNextIncome().freeAfterPay()).isNull();
         // The balance was typed again the day after pay day
         CashflowEngine later = payDay(PAY_DAY.plusDays(1), PAY_DAY.plusDays(1), java.util.Set.of(), pay);
         assertThat(later.payPending()).isEmpty();
@@ -219,6 +223,15 @@ class CashflowEngineTest {
         // Only the 1 Jan rent counts before the next pay on 26 Jan
         assertThat(e.duesUntil(LocalDate.of(2027, 1, 25))).singleElement()
                 .satisfies(d -> assertThat(d.on()).isEqualTo(LocalDate.of(2027, 1, 1)));
-        assertThat(e.summary().untilNextIncome().free().minor()).isEqualTo(200_000 + 2_500_000 - 1_500_000);
+        assertThat(e.summary().untilNextIncome().freeAfterPay().minor()).isEqualTo(200_000 + 2_500_000 - 1_500_000);
+    }
+
+    @Test
+    void with_little_left_after_the_salary_free_now_is_the_smaller_number() {
+        IncomeFact pay = salary(1_600_000, PAY_DAY);
+        // AED 2,000 + 16,000 - 15,000 rent - 3,000 groceries = 0 once it lands: nothing free now either
+        Cashflow.UntilNextIncome u = payDay(PAY_DAY, PAY_DAY.minusDays(1), java.util.Set.of(), pay).summary().untilNextIncome();
+        assertThat(u.freeAfterPay().minor()).isZero();
+        assertThat(u.free().minor()).isZero();
     }
 }

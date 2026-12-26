@@ -173,6 +173,10 @@ public final class FreshStartEngine {
                     + spendable.toDisplay() + " is left for " + dayWord + ": about " + perDay.toDisplay() + " a day.";
         };
         List<String> notes = new ArrayList<>();
+        if (coming.isPositive()) {
+            notes.add("This plan counts " + comingLines.get(0).name() + " of " + coming.toDisplay() + " as on its way. Until it"
+                    + " reaches your account, only " + now.max(zero).toDisplay() + " is really there to spend.");
+        }
         if (unplaced.isPositive()) {
             notes.add(unplaced.toDisplay() + " left your accounts that the app can't place. It is saved as \"Not sure"
                     + " where\" so this month's numbers are true. It doesn't count against any budget.");

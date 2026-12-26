@@ -72,4 +72,14 @@ class WeeklyPlanEngineTest {
         assertThat(p.body()).contains("Bills this week: DEWA AED 900.").contains("Entertainment is over its budget.")
                 .contains("Groceries: AED 100 this week.");
     }
+
+    @Test
+    void salary_not_in_yet_never_offers_more_than_is_in_the_account() {
+        // Free once the salary lands: AED 3,403 over 31 days; in the account now: AED 100
+        Cashflow.UntilNextIncome u = new Cashflow.UntilNextIncome(SUNDAY.plusDays(31), "Salary", aed(100), List.of(),
+                List.of(new Cashflow.PayPending(UUID.randomUUID(), "Salary", SUNDAY, aed(25_000))), aed(3403));
+        WeekPlan p = WeeklyPlanEngine.plan(SUNDAY, "AED", u, List.of(), budgets(25));
+        assertThat(p.freeThisWeek().text()).isEqualTo("AED 100");
+        assertThat(p.headline()).contains("Salary isn't in the account yet");
+    }
 }
