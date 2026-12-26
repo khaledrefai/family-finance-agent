@@ -2,6 +2,7 @@ package ae.familyfinance.core.meals;
 
 import ae.familyfinance.core.audit.AgentRunFilter;
 import ae.familyfinance.core.auth.CurrentMember;
+import ae.familyfinance.core.family.UaeOnly;
 import ae.familyfinance.core.meals.MealsService.Board;
 import ae.familyfinance.core.meals.MealsService.PlanView;
 import ae.familyfinance.core.meals.MealsService.ProfileChange;
@@ -31,10 +32,14 @@ import java.util.Set;
 public class MealsController {
 
     private final MealsService meals;
+    private final UaeOnly uae;
 
-    public MealsController(MealsService meals) {
+    public MealsController(MealsService meals, UaeOnly uae) {
         this.meals = meals;
+        this.uae = uae;
     }
+
+    private static final String UAE_ONLY = "Weekly dinners use UAE supermarket prices, so they";
 
     /**
      * {@code keys}: dinners for the cooking nights in order (empty = the engine picks). {@code deliveryDays}: busy
@@ -50,19 +55,23 @@ public class MealsController {
     /** Parents: the week, the grocery money, who eats what, the saved recipes with this family's cost, the saved week. */
     @GetMapping
     public Board board(@AuthenticationPrincipal Jwt jwt) {
-        return meals.board(CurrentMember.from(jwt));
+        CurrentMember me = CurrentMember.from(jwt);
+        uae.require(me.familyId(), UAE_ONLY);
+        return meals.board(me);
     }
 
     /** Parents (and the Planner agent for them): a week of dinners from today, checked by the engine. */
     @PostMapping("/plan")
     public PlanView plan(@AuthenticationPrincipal Jwt jwt, @Valid @RequestBody PlanBody body) {
+        uae.require(CurrentMember.from(jwt).familyId(), UAE_ONLY);
         return meals.plan(CurrentMember.from(jwt), body.keys(), body.deliveryDays(), body.deliveryKeys());
     }
 
     /** Any member: the saved week (204 when there is none). Kids get the dinners only. */
     @GetMapping("/saved")
     public ResponseEntity<Saved> saved(@AuthenticationPrincipal Jwt jwt) {
-        Saved s = meals.saved(CurrentMember.from(jwt));
+        CurrentMember me = CurrentMember.from(jwt);
+        Saved s = uae.applies(me.familyId()) ? meals.saved(me) : null;
         return s == null ? ResponseEntity.noContent().build() : ResponseEntity.ok(s);
     }
 
@@ -70,6 +79,7 @@ public class MealsController {
     @PutMapping("/saved")
     public Saved save(@AuthenticationPrincipal Jwt jwt, @Valid @RequestBody PlanBody body, HttpServletRequest http) {
         AgentRunFilter.refuseAgentCall(http, "Only a parent can save the family's dinners, in the app");
+        uae.require(CurrentMember.from(jwt).familyId(), UAE_ONLY);
         return meals.save(CurrentMember.from(jwt), body.keys(), body.deliveryDays(), body.deliveryKeys());
     }
 

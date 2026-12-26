@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { Me } from "@/lib/api";
+import { Me, cur, uaeFeatures } from "@/lib/api";
 import { day } from "@/lib/live";
 import { Answers, interviewApi, InterviewDraft, Login, typed } from "@/lib/setup";
 import { HOW_OFTEN, today } from "../plan-forms";
@@ -89,7 +89,7 @@ function monthlyBills(a: Answers): { key: string; label: string }[] {
     a.home.kind === "MORTGAGE" && filled(a.home.mortgageMonthly) ? { key: "MORTGAGE", label: "Home loan" } : null,
     a.car && filled(a.carLoanMonthly) ? { key: "CAR_LOAN", label: "Car loan" } : null,
     filled(a.helperMonthly) ? { key: "HELPER", label: "Helper or nanny" } : null,
-    filled(a.utilitiesMonthly) ? { key: "UTILITIES", label: "DEWA" } : null,
+    filled(a.utilitiesMonthly) ? { key: "UTILITIES", label: uaeFeatures() ? "DEWA" : "Electricity and water" } : null,
     filled(a.phoneMonthly) ? { key: "PHONE", label: "Phone and internet" } : null,
   ].filter((b): b is { key: string; label: string } => b !== null);
 }
@@ -176,7 +176,7 @@ function Questions({ a, setA, busy, error, onSubmit, onSteps }: {
             {c.inSchool && (
               <div className="two">
                 <label>
-                  School fees a year (AED)
+                  School fees a year ({cur()})
                   <input inputMode="decimal" value={c.schoolFeeYearly ?? ""} onChange={(e) => setChild(k, { schoolFeeYearly: e.target.value })}
                     placeholder="45,000" maxLength={14} required />
                 </label>
@@ -214,7 +214,7 @@ function Questions({ a, setA, busy, error, onSubmit, onSteps }: {
           <>
             <div className="two">
               <label>
-                Rent a year (AED)
+                Rent a year ({cur()})
                 <input inputMode="decimal" value={home.rentYearly ?? ""} onChange={(e) => setHome({ rentYearly: e.target.value })} placeholder="120,000" maxLength={14} required />
               </label>
               <label>
@@ -232,7 +232,7 @@ function Questions({ a, setA, busy, error, onSubmit, onSteps }: {
         )}
         {home.kind === "MORTGAGE" && (
           <label>
-            Home loan each month (AED)
+            Home loan each month ({cur()})
             <input inputMode="decimal" value={home.mortgageMonthly ?? ""} onChange={(e) => setHome({ mortgageMonthly: e.target.value })} placeholder="7,500" maxLength={14} required />
           </label>
         )}
@@ -248,7 +248,7 @@ function Questions({ a, setA, busy, error, onSubmit, onSteps }: {
             <div key={k} style={{ display: "grid", gap: 10 }}>
               <div className="two">
                 <label>
-                  {who} take-home pay a month (AED)
+                  {who} take-home pay a month ({cur()})
                   <input inputMode="decimal" value={p.monthly} onChange={(e) => setPay(k, { monthly: e.target.value })}
                     placeholder={k === 0 ? "28,000" : "Leave empty if none"} maxLength={14} required={k === 0} />
                 </label>
@@ -276,7 +276,7 @@ function Questions({ a, setA, busy, error, onSubmit, onSteps }: {
               )}
               {p.variable && (
                 <label>
-                  A careful month, a slow one (AED, optional)
+                  A careful month, a slow one ({cur()}, optional)
                   <input inputMode="decimal" value={p.carefulMonth ?? ""} onChange={(e) => setPay(k, { carefulMonth: e.target.value })} maxLength={14} />
                 </label>
               )}
@@ -295,20 +295,20 @@ function Questions({ a, setA, busy, error, onSubmit, onSteps }: {
         <div className="two">
           {a.car && (
             <label>
-              Car loan a month (AED)
+              Car loan a month ({cur()})
               <input inputMode="decimal" value={a.carLoanMonthly ?? ""} onChange={(e) => setA({ ...a, carLoanMonthly: e.target.value })} placeholder="None" maxLength={14} />
             </label>
           )}
           <label>
-            Helper or nanny a month (AED)
+            Helper or nanny a month ({cur()})
             <input inputMode="decimal" value={a.helperMonthly ?? ""} onChange={(e) => setA({ ...a, helperMonthly: e.target.value })} placeholder="None" maxLength={14} />
           </label>
           <label>
-            DEWA a month, roughly (AED)
+            {uaeFeatures() ? "DEWA" : "Electricity and water"} a month, roughly ({cur()})
             <input inputMode="decimal" value={a.utilitiesMonthly ?? ""} onChange={(e) => setA({ ...a, utilitiesMonthly: e.target.value })} placeholder="900" maxLength={14} />
           </label>
           <label>
-            Phone and internet a month (AED)
+            Phone and internet a month ({cur()})
             <input inputMode="decimal" value={a.phoneMonthly ?? ""} onChange={(e) => setA({ ...a, phoneMonthly: e.target.value })} placeholder="450" maxLength={14} />
           </label>
         </div>
@@ -341,11 +341,11 @@ function Questions({ a, setA, busy, error, onSubmit, onSteps }: {
         <span className="muted" style={{ fontSize: 13 }}>So the plan starts from what is really there, not from a full month.</span>
         <div className="two">
           <label>
-            In the bank now, all current accounts (AED)
+            In the bank now, all current accounts ({cur()})
             <input inputMode="decimal" value={a.bankNow ?? ""} onChange={(e) => setA({ ...a, bankNow: e.target.value })} placeholder="2,500" maxLength={14} required />
           </label>
           <label>
-            Cash at home (AED, optional)
+            Cash at home ({cur()}, optional)
             <input inputMode="decimal" value={a.cashNow ?? ""} onChange={(e) => setA({ ...a, cashNow: e.target.value })} placeholder="None" maxLength={14} />
           </label>
         </div>
@@ -491,8 +491,8 @@ function Review({ draft, answers, onBack, onDone }: { draft: InterviewDraft; ans
           <div className="setup-line" key={l.category}>
             <span><b>{l.label}</b> · {l.bucket === "FUN" ? "fun" : "everyday"}</span>
             <span className="money-input">
-              <span>AED</span>
-              <input inputMode="decimal" aria-label={`${l.label} a month, AED`} value={lines[l.category] ?? ""}
+              <span>{cur()}</span>
+              <input inputMode="decimal" aria-label={`${l.label} a month, ${cur()}`} value={lines[l.category] ?? ""}
                 onChange={(e) => setLines({ ...lines, [l.category]: e.target.value })} maxLength={12} />
             </span>
             <span className="muted">{l.reason}</span>
@@ -508,8 +508,8 @@ function Review({ draft, answers, onBack, onDone }: { draft: InterviewDraft; ans
             <div className="setup-line" key={p.key}>
               <span><b>{p.name}</b></span>
               <span className="money-input">
-                <span>AED</span>
-                <input inputMode="decimal" aria-label={`${p.name}'s pocket money a week, AED`} value={pocket[p.key] ?? ""}
+                <span>{cur()}</span>
+                <input inputMode="decimal" aria-label={`${p.name}'s pocket money a week, ${cur()}`} value={pocket[p.key] ?? ""}
                   onChange={(e) => setPocket({ ...pocket, [p.key]: e.target.value })} maxLength={10} />
               </span>
               <span className="muted">{p.reason}</span>

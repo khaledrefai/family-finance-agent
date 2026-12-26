@@ -19,11 +19,12 @@ from dataclasses import dataclass, field
 from datetime import date, timedelta
 
 from .core_client import Account, CoreClient, CoreError, Me, NewPayment, Payment
+from .currency import SIGNS, WORDS
 
-_CURRENCY = r"(?:aed|dhs?|dirhams?|dhm|درهم)"
+_CURRENCY = WORDS
 # "400", "1,450", "85.50", with or without a currency word: "AED 400", "400aed", "400 dirhams"
 _AMOUNT = re.compile(rf"(?<![\w.,])(\d{{1,3}}(?:,\d{{3}})+|\d{{1,6}})(\.\d{{1,2}})?(?![\d,]\d)\s*(?:{_CURRENCY}\b)?", re.I)
-_CURRENCY_WORD = re.compile(rf"\b{_CURRENCY}\b", re.I)
+_CURRENCY_WORD = re.compile(rf"\b{_CURRENCY}\b|{SIGNS}", re.I)
 
 # Words that say this already happened and was paid for
 _PAID = re.compile(r"\b(bought|buy|paid|pay|spent|spend|cost|costs|got|ordered|filled|topped up|recharged)\b", re.I)

@@ -2,7 +2,7 @@
 
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { api, ApiError, Me, Role, setToken, SpendingRequest } from "@/lib/api";
+import { api, ApiError, Me, PLACE_EVENT, Role, setToken, SpendingRequest, uaeFeatures } from "@/lib/api";
 import { stopLive, useLiveEvents } from "@/lib/live-stream";
 
 // Shared by the parent and child pages: loads who I am and my visible requests,
@@ -58,4 +58,18 @@ export function useSession(expectedRole: Role) {
   };
 
   return { me, requests, error, setError, reload, logout };
+}
+
+// True for UAE families paying in dirhams (price search, outings, dinners, gold price). Starts true, like the page
+// the server prepared, then follows the family's setting from /api/me.
+export function useUaeFeatures() {
+  const [on, setOn] = useState(true);
+  useEffect(() => {
+    const follow = () => setOn(uaeFeatures());
+    follow();
+    api.me().catch(() => undefined); // refreshes the setting (and the currency) if it changed elsewhere
+    window.addEventListener(PLACE_EVENT, follow);
+    return () => window.removeEventListener(PLACE_EVENT, follow);
+  }, []);
+  return on;
 }

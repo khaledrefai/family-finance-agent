@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { setToken } from "@/lib/api";
+import { COUNTRIES, CURRENCIES } from "@/lib/place";
 import { setupApi } from "@/lib/setup";
 
 // Sign up: a parent makes a new family and goes straight to the setup steps (/setup).
@@ -11,6 +12,9 @@ import { setupApi } from "@/lib/setup";
 export default function SignupPage() {
   const router = useRouter();
   const [f, setF] = useState({ familyName: "", displayName: "", username: "", password: "", email: "" });
+  // Where the family lives and its currency: the UAE and dirhams unless the parent picks another (changeable later)
+  const [country, setCountry] = useState("AE");
+  const [currency, setCurrency] = useState("AED");
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const set = (k: keyof typeof f) => (e: React.ChangeEvent<HTMLInputElement>) => setF({ ...f, [k]: e.target.value });
@@ -21,7 +25,7 @@ export default function SignupPage() {
     setBusy(true);
     try {
       setToken(null);
-      const res = await setupApi.signup({ ...f, email: f.email || undefined });
+      const res = await setupApi.signup({ ...f, email: f.email || undefined, country, currency });
       setToken(res.accessToken);
       router.push("/setup");
     } catch (err) {
@@ -54,6 +58,29 @@ export default function SignupPage() {
           <input type="password" value={f.password} onChange={set("password")} autoComplete="new-password" minLength={8} required />
           <span className="muted" style={{ fontWeight: 400 }}>At least 8 characters.</span>
         </label>
+        <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 10 }}>
+          <label>
+            Country
+            <select value={country} onChange={(e) => {
+              setCountry(e.target.value);
+              setCurrency(COUNTRIES.find((c) => c.code === e.target.value)?.currency ?? "AED");
+            }}>
+              {COUNTRIES.map((c) => <option key={c.code} value={c.code}>{c.name}</option>)}
+            </select>
+          </label>
+          <label>
+            Currency
+            <select value={currency} onChange={(e) => setCurrency(e.target.value)}>
+              {CURRENCIES.map((c) => <option key={c.code} value={c.code}>{c.code} · {c.name}</option>)}
+            </select>
+          </label>
+        </div>
+        {!(country === "AE" && currency === "AED") && (
+          <p className="muted" style={{ fontSize: 13, margin: 0 }}>
+            Price search, outings, weekly dinners and the daily gold price use UAE shops and prices, so they stay off for
+            now. Budgets, bills, goals and the kids&apos; money all work in {currency}.
+          </p>
+        )}
         <label>
           Email (optional)
           <input type="email" value={f.email} onChange={set("email")} autoComplete="email" maxLength={160} />

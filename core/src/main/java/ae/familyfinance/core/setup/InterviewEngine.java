@@ -386,7 +386,8 @@ public final class InterviewEngine {
                 a.isUnpaid("CAR_LOAN"));
         monthly(out, a.helperMonthly(), "Helper's salary", CommitmentKind.OTHER, cur, today, false, "Paid every month",
                 a.isUnpaid("HELPER"));
-        monthly(out, a.utilitiesMonthly(), "DEWA", CommitmentKind.UTILITY, cur, today, true,
+        // DEWA is the Dubai bill; families counting in another currency get the plain name
+        monthly(out, a.utilitiesMonthly(), "AED".equals(cur) ? "DEWA" : "Electricity and water", CommitmentKind.UTILITY, cur, today, true,
                 "Water and electricity: it changes, so it is an estimate", a.isUnpaid("UTILITIES"));
         monthly(out, a.phoneMonthly(), "Phone and internet", CommitmentKind.TELECOM, cur, today, false, "Every month",
                 a.isUnpaid("PHONE"));

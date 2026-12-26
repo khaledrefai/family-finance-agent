@@ -2,7 +2,7 @@
 
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useState } from "react";
-import { aed, api, ApiError, getToken, Me, MemberView } from "@/lib/api";
+import { aed, api, ApiError, getToken, Me, MemberView, cur } from "@/lib/api";
 import { Buckets, core, day, fromBuckets, Goal, MoneyView, PlanOptions, shortText } from "@/lib/live";
 import { CommitmentView, IncomeView, setupApi, SetupStatus, typed } from "@/lib/setup";
 import { MemberForm } from "../member-form";
@@ -234,7 +234,7 @@ function BankBalance({ parents }: { parents: MemberView[] }) {
               <input value={f.label} onChange={(e) => setF({ ...f, label: e.target.value })} maxLength={80} required />
             </label>
             <label>
-              In it today (AED)
+              In it today ({cur()})
               <input inputMode="decimal" value={f.balance} onChange={(e) => setF({ ...f, balance: e.target.value })} placeholder="8,500" maxLength={14} required />
             </label>
           </div>
@@ -385,7 +385,7 @@ function PlanStep({ status, onBack, onDone, refresh }: {
               <input value={goalForm.name} onChange={(e) => setGoalForm({ ...goalForm, name: e.target.value })} maxLength={120} required />
             </label>
             <label>
-              Amount (AED)
+              Amount ({cur()})
               <input inputMode="decimal" value={goalForm.target} onChange={(e) => setGoalForm({ ...goalForm, target: e.target.value })} maxLength={14} required />
             </label>
           </div>

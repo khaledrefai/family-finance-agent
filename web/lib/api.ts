@@ -1,5 +1,6 @@
 // Tiny typed wrapper around the core API. Types mirror the Java records in core/.
-// Money is always in fils (amountMinor): 30000 = AED 300.00. The UI only formats it, never calculates.
+// Money is always in hundredths (amountMinor): 30000 = AED 300.00. The UI only formats it, never calculates.
+// The family's currency (AED unless a parent changed it) comes from /api/me; aed() and cur() use it.
 
 export type Role = "PARENT" | "CHILD";
 export type RequestStatus = "PENDING" | "APPROVED" | "REJECTED" | "CANCELLED" | "BLOCKED";
@@ -11,7 +12,9 @@ export interface Me {
   ageBand: string;
   familyId: string;
   familyName: string;
-  currency: string;
+  currency: string; // ISO 4217, "AED" unless a parent changed it
+  country: string; // ISO 3166 alpha-2, "AE" unless a parent changed it
+  uaeFeatures: boolean; // false outside the UAE or not in dirhams: price search, outings, dinners and gold price are off
   setupDone: boolean; // false while a new family is still going through /setup
   demo: boolean; // the seeded demo family: only it ever sees the sample figures in lib/sample.ts
   feedbackAdmin?: boolean; // the app owner (FEEDBACK_ADMINS): can open the feedback results
@@ -111,7 +114,11 @@ export const api = {
       method: "POST",
       body: JSON.stringify({ username, password }),
     }),
-  me: () => call<Me>("/api/me"),
+  me: async () => {
+    const who = await call<Me>("/api/me");
+    setFamilyCurrency(who.currency, who.uaeFeatures);
+    return who;
+  },
   members: () => call<MemberView[]>("/api/family/members"),
   requests: () => call<SpendingRequest[]>("/api/requests"),
   createRequest: (title: string, amountMinor: number) =>
@@ -207,21 +214,56 @@ export const agent = {
   nudge: () => call<{ nudge: string | null }>("/agent/nudge"),
 };
 
-export function formatMoney(minor: number, currency = "AED") {
+// ------------------------------------------------------------------ the family's currency
+
+const CURRENCY_KEY = "ffa.currency";
+export const PLACE_EVENT = "ffa-place"; // sent when the family's currency or UAE features change
+let familyCurrency = "AED";
+let familyUae = true;
+try {
+  const saved = typeof sessionStorage === "undefined" ? null : sessionStorage.getItem(CURRENCY_KEY);
+  if (saved) [familyCurrency, familyUae] = [saved.slice(0, 3), saved.slice(4) !== "0"];
+} catch {
+  // no storage: AED until /api/me answers
+}
+
+export function setFamilyCurrency(code: string, uae = true) {
+  const changed = familyCurrency !== (code || "AED").trim() || familyUae !== uae;
+  familyCurrency = (code || "AED").trim();
+  familyUae = uae;
+  if (changed && typeof window !== "undefined") window.dispatchEvent(new Event(PLACE_EVENT));
+  try {
+    sessionStorage.setItem(CURRENCY_KEY, `${familyCurrency}:${uae ? "1" : "0"}`);
+  } catch {
+    // ignore
+  }
+}
+
+// "AED", "GBP"... the family's currency code, for labels like "Amount (AED)".
+export function cur() {
+  return familyCurrency;
+}
+
+// True for UAE families paying in dirhams: price search, outings, weekly dinners and the daily gold price work.
+export function uaeFeatures() {
+  return familyUae;
+}
+
+export function formatMoney(minor: number, currency = familyCurrency) {
   return `${currency} ${(minor / 100).toFixed(2)}`;
 }
 
-// "AED 34,500" or "AED 12.50". Formatting only; the figure itself comes from the core or the sample data.
+// "AED 34,500" or "AED 12.50" (in the family's currency). Formatting only; the figure comes from the core or the sample data.
 export function aed(minor: number, { cents = false }: { cents?: boolean } = {}) {
   const value = Math.abs(minor) / 100;
   const text = value.toLocaleString("en-US", {
     minimumFractionDigits: cents ? 2 : 0,
     maximumFractionDigits: cents ? 2 : 0,
   });
-  return `${minor < 0 ? "−" : ""}AED ${text}`;
+  return `${minor < 0 ? "−" : ""}${familyCurrency} ${text}`;
 }
 
-// The same, without the currency, for chart labels where AED is said once above.
+// The same, without the currency, for chart labels where the currency is said once above.
 export function plain(minor: number) {
   const text = (Math.abs(minor) / 100).toLocaleString("en-US", { maximumFractionDigits: 0 });
   return `${minor < 0 ? "−" : ""}${text}`;

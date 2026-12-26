@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { setupApi } from "@/lib/setup";
+import { cur } from "@/lib/api";
 
 // Adding the other parent or a child, each with their own login. Used in the first-run setup and on the Family tab.
 // A child needs a parent's consent tick (their own account, and the AI reading what they type).
@@ -80,7 +81,7 @@ export function MemberForm({ role, onCancel, onAdded }: { role: "PARENT" | "CHIL
               <input value={f.goalName} onChange={set("goalName")} placeholder="A bike" maxLength={120} />
             </label>
             <label>
-              It costs (AED)
+              It costs ({cur()})
               <input inputMode="decimal" value={f.goalPrice} onChange={set("goalPrice")} placeholder="450" maxLength={12}
                 required={!!f.goalName} />
             </label>

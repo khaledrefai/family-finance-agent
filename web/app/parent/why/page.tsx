@@ -2,7 +2,7 @@
 
 import { useRouter, useSearchParams } from "next/navigation";
 import { Suspense, useEffect, useState } from "react";
-import { aed, api, MemberView } from "@/lib/api";
+import { aed, api, MemberView, cur } from "@/lib/api";
 import { Assessment, core, dayLongMonth, dayMonth, jarLabel, useAccounts } from "@/lib/live";
 import { cardCheck, headphones } from "@/lib/sample";
 import { Chit } from "../../chit";
@@ -115,7 +115,7 @@ function Why() {
         <p className="trust">
           {r.offer.product && r.offer.product !== r.title ? `${r.offer.product}. ` : ""}
           {r.offer.source === "SEEDED" ? "From our saved price list" : `Best of ${r.offer.offersCompared} offers the app compared`}:{" "}
-          {r.offer.total} at {r.offer.store} ({r.offer.price}{r.offer.delivery === null ? ", delivery not listed" : r.offer.delivery === "AED 0" ? " + free delivery" : ` + ${r.offer.delivery} delivery`}
+          {r.offer.total} at {r.offer.store} ({r.offer.price}{r.offer.delivery === null ? ", delivery not listed" : r.offer.delivery === `${cur()} 0` ? " + free delivery" : ` + ${r.offer.delivery} delivery`}
           {r.offer.verified ? ", re-checked" : ""}).{" "}
           {r.productUrl && <a className="link" href={r.productUrl} target="_blank" rel="noreferrer noopener">Open the shop&apos;s page</a>}
         </p>

@@ -11,13 +11,14 @@ With no amount a month and no goal named, it starts from the Set aside for inves
 import re
 
 from .core_client import CoreClient, CoreError, Me, Role
+from .currency import SIGNS, WORDS
 
 _CALC_WORDS = re.compile(
     r"\b(calculator|what if (we|i) (put|save|invest|set aside)|grow|compound\w*|in \d+ years|over \d+ years|"
     r"for \d+ years|after \d+ years|long[- ]term|invest\w*)\b", re.I)
 _NUMBER = r"(\d[\d,]*(?:\.\d{1,2})?)"
-_MONTHLY = re.compile(rf"(?:aed|dhs?|dirhams?)?\s*{_NUMBER}\s*(?:aed|dhs?|dirhams?)?\s*(?:a|per|each|every)\s+month", re.I)
-_START = re.compile(rf"(?:start\w* (?:with|from)|already (?:have|saved)|have saved|we have)\s*(?:aed|dhs?)?\s*{_NUMBER}",
+_MONTHLY = re.compile(rf"(?:{WORDS}|{SIGNS})?\s*{_NUMBER}\s*{WORDS}?\s*(?:a|per|each|every)\s+month", re.I)
+_START = re.compile(rf"(?:start\w* (?:with|from)|already (?:have|saved)|have saved|we have)\s*(?:{WORDS}|{SIGNS})?\s*{_NUMBER}",
                     re.I)
 _RATE = re.compile(r"(\d{1,2}(?:\.\d{1,2})?)\s*(?:%|percent)", re.I)
 _YEARS = re.compile(r"\b(\d{1,2})\s*years?\b", re.I)

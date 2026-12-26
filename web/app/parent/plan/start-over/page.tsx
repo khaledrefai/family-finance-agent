@@ -6,6 +6,7 @@ import { Account, core, day, PayPending } from "@/lib/live";
 import { Counts, FreshPlan, FreshProgress, freshStart } from "@/lib/fresh-start";
 import { Back, BudgetBar, Loading, Masthead, TRUST } from "../../../ui";
 import { useSession } from "../../../use-session";
+import { cur } from "@/lib/api";
 
 // "Start over": for a family that lost track of where some money went. The parent types what is really in each
 // current account and in cash now; the core works out the spending it can't place (saved as "Not sure where") and a
@@ -166,7 +167,7 @@ function PreviewView({ plan, busy, onBack, onStart }: { plan: FreshPlan; busy: b
       <section className="hero" aria-label="Your fresh plan">
         <p className="hero-label">{plan.state === "SHORT" ? "Short before pay day" : "To live on each day"}</p>
         <p className="hero-amount">
-          <span className="cur">AED</span>{plan.state === "SHORT" ? plan.shortBy.text.replace("AED ", "") : plan.perDay.text.replace("AED ", "")}
+          <span className="cur">{cur()}</span>{plan.state === "SHORT" ? plan.shortBy.text.replace(`${cur()} `, "") : plan.perDay.text.replace(`${cur()} `, "")}
         </p>
         <p className="hero-sub">{plan.headline}</p>
       </section>
@@ -248,7 +249,7 @@ function ProgressView({ p, busy, onAgain, onEnd }: { p: FreshProgress; busy: boo
     <>
       <section className="hero" aria-label="Fresh plan so far">
         <p className="hero-label">Fresh plan, until {day(p.until)}</p>
-        <p className="hero-amount"><span className="cur">AED</span>{p.perDayNow.text.replace("AED ", "")}<span className="cur"> a day</span></p>
+        <p className="hero-amount"><span className="cur">{cur()}</span>{p.perDayNow.text.replace(`${cur()} `, "")}<span className="cur"> a day</span></p>
         <p className="hero-sub">{p.headline}</p>
       </section>
       <section className="card" style={{ display: "grid", gap: 12 }}>

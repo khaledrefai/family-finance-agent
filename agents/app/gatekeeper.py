@@ -11,8 +11,9 @@ import re
 
 from .core_client import CoreClient, CoreError, Me, Role, SpendCategory
 from .spend_parser import guess_category
+from .currency import SIGNS, WORDS
 
-_AMOUNT = re.compile(r"(?:aed|dhs?|dirhams?)\s*(\d[\d,]*(?:\.\d{1,2})?)|(\d[\d,]*(?:\.\d{1,2})?)\s*(?:aed|dhs?|dirhams?)\b",
+_AMOUNT = re.compile(rf"(?:{WORDS}|{SIGNS})\s*(\d[\d,]*(?:\.\d{{1,2}})?)|(\d[\d,]*(?:\.\d{{1,2}})?)\s*{WORDS}\b",
                      re.I)
 
 

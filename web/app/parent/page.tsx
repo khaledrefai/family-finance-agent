@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useEffect, useState } from "react";
-import { aed, api, MemberView, plain } from "@/lib/api";
+import { aed, api, MemberView, plain, cur, uaeFeatures } from "@/lib/api";
 import { advice as adviceApi, BudgetMonth, CardCheck, core, dayLongMonth, Goal, useAccounts, useLive, useMoney, WaysToSave } from "@/lib/live";
 import { familyGoal, waysToSave } from "@/lib/sample";
 import { Chit } from "../chit";
@@ -146,7 +146,7 @@ export default function TodayPage() {
           <>
             {/* After "Start over" the fresh plan's number leads, so Today and the plan never disagree */}
             <p className="hero-label">Fresh plan: left to live on until {dayLongMonth(freshPlan.until)}</p>
-            <p className="hero-amount"><span className="cur">AED</span>{plain(freshPlan.leftNow.minor)}</p>
+            <p className="hero-amount"><span className="cur">{cur()}</span>{plain(freshPlan.leftNow.minor)}</p>
             <p className="hero-sub">
               {freshPlan.over ? freshPlan.headline : `About ${freshPlan.perDayNow.text} a day. Bills before pay day are already taken out.`}
             </p>
@@ -155,7 +155,7 @@ export default function TodayPage() {
         ) : noBalance ? (
           <>
             <p className="hero-label">Free this month, after bills and budgets</p>
-            <p className="hero-amount"><span className="cur">AED</span>{plain(monthly.freeMinor)}</p>
+            <p className="hero-amount"><span className="cur">{cur()}</span>{plain(monthly.freeMinor)}</p>
             <p className="hero-sub">
               <Link href="/parent/money/accounts" className="hero-link">Type today&apos;s bank balance</Link> to see what is free until pay day.
             </p>
@@ -166,7 +166,7 @@ export default function TodayPage() {
               <>
                 {/* Pay that hasn't landed can't be spent: the big number is what is really there now */}
                 <p className="hero-label">Free to spend now</p>
-                <p className="hero-amount"><span className="cur">AED</span>{plain(monthly.freeUntilPaydayMinor)}</p>
+                <p className="hero-amount"><span className="cur">{cur()}</span>{plain(monthly.freeUntilPaydayMinor)}</p>
                 <p className="hero-sub">
                   {pendingPay.name} isn&apos;t in your account yet. Once it is, about {afterPay.text} is free
                   {monthly.payday ? ` until pay day on ${monthly.payday}` : ""}.
@@ -175,7 +175,7 @@ export default function TodayPage() {
             ) : (
               <>
                 <p className="hero-label">Free to spend until pay day</p>
-                <p className="hero-amount"><span className="cur">AED</span>{plain(monthly.freeUntilPaydayMinor)}</p>
+                <p className="hero-amount"><span className="cur">{cur()}</span>{plain(monthly.freeUntilPaydayMinor)}</p>
                 <p className="hero-sub">
                   {monthly.payday ? `Pay day is ${monthly.payday}. ` : ""}After bills, budgets and what is set aside for the big ones.
                 </p>
@@ -190,7 +190,7 @@ export default function TodayPage() {
         <nav className="quick" aria-label="Quick actions">
           <Link href="/parent/money/add"><Icon name="plus" />Add spending</Link>
           <Link href="/parent/money#uploads"><Icon name="upload" />Upload receipt</Link>
-          <Link href="/parent/money/compare"><Icon name="tag" />Compare prices</Link>
+          {uaeFeatures() && <Link href="/parent/money/compare"><Icon name="tag" />Compare prices</Link>}
           <Link href="/parent/ask"><Icon name="ask" />Chat</Link>
         </nav>
       </section>
@@ -330,7 +330,7 @@ export default function TodayPage() {
         <Progress percent={goal?.percent ?? familyGoal.percent} label={`${goal?.percent ?? familyGoal.percent} percent saved`} />
         <span className="muted">
           {goal
-            ? <>{goal.saved.text} of {goal.target.text.replace("AED ", "")} saved{goal.fullBy ? `, full by ${goal.fullBy}` : ""}</>
+            ? <>{goal.saved.text} of {goal.target.text.replace(`${cur()} `, "")} saved{goal.fullBy ? `, full by ${goal.fullBy}` : ""}</>
             : <>AED 3,600 of 12,000 saved, on track for {familyGoal.onTrackFor}</>}
         </span>
       </Link>}

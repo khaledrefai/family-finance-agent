@@ -14,6 +14,7 @@ import re
 from .core_client import Allergen, CoreClient, CoreError, Me, Member, Role, RuleDraft, RuleKind, SpendCategory
 from .llm import Llm, LlmResult, llm as default_llm, numbers_ok
 from .spend_parser import guess_category
+from .currency import SIGNS, WORDS
 
 EXAMPLES = '"no peanuts for Adam", "anything over AED 100 needs me" or "Layla: snacks up to AED 50 a month"'
 
@@ -60,7 +61,7 @@ def is_rule_text(message: str) -> bool:
 
 # ---------------------------------------------------------------- the rule-based parser (the fallback)
 
-_AMOUNT = re.compile(r"(?:aed|dhs?|dirhams?)?\s*(\d[\d,]*(?:\.\d{1,2})?)\s*(?:aed|dhs?|dirhams?)?", re.I)
+_AMOUNT = re.compile(rf"(?:{WORDS}|{SIGNS})?\s*(\d[\d,]*(?:\.\d{{1,2}})?)\s*{WORDS}?", re.I)
 _ALLERGEN_WORDS: list[tuple[Allergen, tuple[str, ...]]] = [
     (Allergen.PEANUT, ("peanut", "groundnut")),
     (Allergen.TREE_NUT, ("tree nut", "nut", "almond", "cashew", "hazelnut", "pistachio", "walnut")),

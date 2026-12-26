@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
-import { api, MemberView } from "@/lib/api";
+import { api, MemberView, cur } from "@/lib/api";
 import { Buckets, core, day } from "@/lib/live";
 import { changeApi, CommitmentView, IncomeView, setupApi, typed } from "@/lib/setup";
 import { BillAddForm, HOW_OFTEN, IncomeAddForm, RemoveButton, today } from "../../../plan-forms";
@@ -168,7 +168,7 @@ function IncomeEdit({ income, onSaved, onCancel, onRemove }: {
       </label>
       <div className="two">
         <label>
-          {variable ? "A usual month (AED)" : "Take-home a month (AED)"}
+          {variable ? `A usual month (${cur()})` : `Take-home a month (${cur()})`}
           <input inputMode="decimal" value={f.amount} onChange={(e) => setF({ ...f, amount: e.target.value })} maxLength={14} required />
         </label>
         <label>
@@ -178,7 +178,7 @@ function IncomeEdit({ income, onSaved, onCancel, onRemove }: {
       </div>
       {variable && (
         <label>
-          A careful month to plan on (AED)
+          A careful month to plan on ({cur()})
           <input inputMode="decimal" value={f.baseOverride} onChange={(e) => setF({ ...f, baseOverride: e.target.value })} maxLength={14} />
           <span className="muted" style={{ fontWeight: 400 }}>Leave it empty to let the app work it out from the last months paid.</span>
         </label>
@@ -233,7 +233,7 @@ function BillEdit({ bill, onSaved, onCancel, onRemove }: {
         <>
           <div className="two">
             <label>
-              Each payment (AED)
+              Each payment ({cur()})
               <input inputMode="decimal" value={f.amount} onChange={(e) => setF({ ...f, amount: e.target.value })} maxLength={14} required />
             </label>
             <label>
@@ -249,7 +249,7 @@ function BillEdit({ bill, onSaved, onCancel, onRemove }: {
           </label>
           {f.frequency !== "MONTHLY" && (
             <label>
-              Already put aside for the next one (AED, optional)
+              Already put aside for the next one ({cur()}, optional)
               <input inputMode="decimal" value={f.reserved} onChange={(e) => setF({ ...f, reserved: e.target.value })} placeholder="0" maxLength={14} />
             </label>
           )}

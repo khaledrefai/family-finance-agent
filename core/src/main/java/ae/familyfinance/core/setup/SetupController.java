@@ -62,7 +62,8 @@ public class SetupController {
 
     public record SignupBody(@Size(max = 120) String familyName, @Size(max = 80) String displayName,
                              @Size(max = 60) String username, @Size(max = 200) String password,
-                             @Size(max = 160) String email) {
+                             @Size(max = 160) String email, @Size(max = 2) String country,
+                             @Size(max = 3) String currency) {
     }
 
     public record MemberBody(Role role, @Size(max = 80) String displayName, Integer age, @Size(max = 60) String username,
@@ -89,7 +90,8 @@ public class SetupController {
         if (!signupEnabled) {
             throw new ApiException(HttpStatus.FORBIDDEN, "New families can't sign up here yet");
         }
-        UUID id = setup.signUp(new NewFamily(b.familyName(), b.displayName(), b.username(), b.password(), b.email()));
+        UUID id = setup.signUp(new NewFamily(b.familyName(), b.displayName(), b.username(), b.password(), b.email(),
+                b.country(), b.currency()));
         Member m = members.findById(id).orElseThrow();
         return new LoginResponse(tokens.issue(m), "Bearer", tokens.ttlSeconds(), m.getId(), m.getDisplayName(), m.getRole());
     }

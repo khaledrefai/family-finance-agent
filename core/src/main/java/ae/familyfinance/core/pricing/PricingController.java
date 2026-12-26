@@ -1,6 +1,7 @@
 package ae.familyfinance.core.pricing;
 
 import ae.familyfinance.core.auth.CurrentMember;
+import ae.familyfinance.core.family.UaeOnly;
 import ae.familyfinance.core.pricing.PricingService.Comparison;
 import ae.familyfinance.core.pricing.PricingService.Mode;
 import jakarta.validation.Valid;
@@ -21,9 +22,11 @@ import java.util.UUID;
 public class PricingController {
 
     private final PricingService pricing;
+    private final UaeOnly uae;
 
-    public PricingController(PricingService pricing) {
+    public PricingController(PricingService pricing, UaeOnly uae) {
         this.pricing = pricing;
+        this.uae = uae;
     }
 
     /**
@@ -39,6 +42,7 @@ public class PricingController {
     /** "Where is it cheapest, and can we afford it?" Any member; a child sees their own wallet side only. */
     @PostMapping("/compare")
     public Comparison compare(@AuthenticationPrincipal Jwt jwt, @Valid @RequestBody CompareBody body) {
+        uae.require(CurrentMember.from(jwt).familyId(), "Price search looks in UAE shops, so it");
         return pricing.compare(CurrentMember.from(jwt), body.intent(), body.requesterId(), body.paidFromAccountId());
     }
 
