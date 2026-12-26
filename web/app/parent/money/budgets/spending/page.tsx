@@ -87,6 +87,8 @@ function SpendRow({ s }: { s: BudgetSpend }) {
       </div>
       {s.shop && s.description !== s.shop && <span style={{ fontSize: 14 }}>{s.description}</span>}
       <span className="muted">{meta}</span>
+      <Link href={`/parent/money/add?edit=${s.id}`} className="link" style={{ fontSize: 14, justifySelf: "start" }}
+        aria-label={`Change ${name}, ${s.amount.text}`}>Change</Link>
       {s.items.length > 0 && (
         <details className="more">
           <summary>{s.items.length === 1 ? "1 line on the receipt" : `${s.items.length} lines on the receipt`}</summary>

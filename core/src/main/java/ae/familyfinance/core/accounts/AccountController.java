@@ -2,6 +2,8 @@ package ae.familyfinance.core.accounts;
 
 import ae.familyfinance.core.accounts.AccountService.AccountView;
 import ae.familyfinance.core.accounts.AccountService.CardCheck;
+import ae.familyfinance.core.accounts.AccountService.EditablePayment;
+import ae.familyfinance.core.accounts.AccountService.PaymentChange;
 import ae.familyfinance.core.accounts.AccountService.NewAccount;
 import ae.familyfinance.core.accounts.AccountService.NewPayment;
 import ae.familyfinance.core.accounts.AccountService.PaymentView;
@@ -14,6 +16,7 @@ import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PatchMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
@@ -85,6 +88,24 @@ public class AccountController {
     public PaymentView pay(@AuthenticationPrincipal Jwt jwt, @Valid @RequestBody PaymentBody b) {
         return service.logPayment(CurrentMember.from(jwt), new NewPayment(b.amount(), b.description(), b.merchant(),
                 b.category(), b.paidFromAccountId(), b.occurredOn(), b.transferToAccountId()));
+    }
+
+    /** A saved payment, for the edit screen. */
+    @GetMapping("/payments/{id}")
+    public EditablePayment payment(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID id) {
+        return service.editable(CurrentMember.from(jwt), id);
+    }
+
+    public record ChangeBody(@Size(max = 20) String amount, @Size(max = 255) String description,
+                             @Size(max = 160) String merchant, @Size(max = 40) String category,
+                             UUID paidFromAccountId, LocalDate occurredOn, UUID transferToAccountId) {
+    }
+
+    /** Correct a saved payment: its budget, amount, date, shop or what paid it. Left-out fields stay as they are. */
+    @PatchMapping("/payments/{id}")
+    public PaymentView change(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID id, @Valid @RequestBody ChangeBody b) {
+        return service.changePayment(CurrentMember.from(jwt), id, new PaymentChange(b.amount(), b.description(),
+                b.merchant(), b.category(), b.paidFromAccountId(), b.occurredOn(), b.transferToAccountId()));
     }
 
     @DeleteMapping("/payments/{id}")

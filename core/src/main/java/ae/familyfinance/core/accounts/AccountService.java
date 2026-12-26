@@ -38,7 +38,7 @@ public class AccountService {
 
     /** Family spending categories for payments a parent types in (kids' categories are in SpendCategory). */
     public static final List<String> CATEGORIES = List.of("GROCERIES", "EATING_OUT", "ENTERTAINMENT", "TRANSPORT",
-            "SHOPPING", "HOTEL", "HEALTH", "HOME", "OTHER");
+            "SHOPPING", "HOTEL", "HEALTH", "HOME", "DEBT", "OTHER");
 
     public record NewAccount(String kind, String label, String last4, UUID ownerId, String balance, LocalDate asOf,
                              boolean savings, String limit, Integer statementDay, Integer dueDay) {
@@ -72,6 +72,22 @@ public class AccountService {
                               MoneyView amount, UUID paidFromAccountId, String paidFrom, UUID transferToAccountId,
                               CardBill cardBill, MoneyView leftBefore, String warning, UUID billCommitmentId,
                               LocalDate billDueOn, String billPaid) {
+    }
+
+    /**
+     * A saved payment (or move between boxes) as the edit screen shows it. {@code move}: a move between the family's own
+     * boxes. {@code fullEdit}: amount, date and boxes can change too; a payment read from a statement or receipt keeps
+     * the document's amount, date and box, so only its budget and shop change. {@code canDelete}: a typed-in one.
+     */
+    public record EditablePayment(UUID id, boolean move, LocalDate occurredOn, MoneyView amount, String category,
+                                  String categoryLabel, String description, String merchant, UUID paidFromAccountId,
+                                  UUID transferToAccountId, String source, boolean fullEdit, boolean canDelete,
+                                  String billPaid) {
+    }
+
+    /** What a parent changes on a saved payment; null = keep as it is. */
+    public record PaymentChange(String amount, String description, String merchant, String category,
+                                UUID paidFromAccountId, LocalDate occurredOn, UUID transferToAccountId) {
     }
 
     /** The card check before a purchase: the bill with the purchase, against what is free on the due date. */
@@ -219,9 +235,7 @@ public class AccountService {
                 : billPayments.markFrom(me.familyId(), me.memberId(), id, date, amount.minor(), description, in.merchant());
         Snapshot s = facts.load(me.familyId());
         CardBill cardBill = to != null ? (to.isCard() ? bill(s, to) : null) : from.isCard() ? bill(s, from, billWith(s, from, date)) : null;
-        String billPaid = bill == null ? null
-                : bill.name() + " due " + DateTimeFormatter.ofPattern("d MMM", Locale.ENGLISH).format(bill.dueOn())
-                  + " is marked paid, so the plan won't take it off again.";
+        String billPaid = bill == null ? null : billPaidText(bill.name(), bill.dueOn());
         return new PaymentView(id, date, description, in.merchant(), category, MoneyView.of(amount), from.id(),
                 from.label(), to == null ? null : to.id(), cardBill, left == null ? null : MoneyView.of(left), warning,
                 bill == null ? null : bill.commitmentId(), bill == null ? null : bill.dueOn(), billPaid);
@@ -275,6 +289,154 @@ public class AccountService {
         if (gone == 0) {
             throw new ApiException(HttpStatus.NOT_FOUND, "That payment isn't there any more");
         }
+    }
+
+    private record Saved(UUID id, UUID memberId, String memberRole, LocalDate occurredOn, String description,
+                         String merchant, String category, String direction, long amountMinor, String source,
+                         UUID paidFrom, UUID transferTo) {
+        boolean move() {
+            return transferTo != null;
+        }
+
+        boolean fullEdit() {
+            return !"DOCUMENT".equals(source);
+        }
+    }
+
+    private Saved saved(CurrentMember me, UUID id) {
+        Saved p = db.sql("""
+                SELECT t.id, t.member_id, m.role, t.occurred_on, t.description, t.merchant, t.category, t.direction,
+                       t.amount_minor, t.source, t.paid_from_account_id, t.transfer_to_account_id
+                FROM ledger_transaction t LEFT JOIN member m ON m.id = t.member_id
+                WHERE t.id = ? AND t.family_id = ?
+                """).params(id, me.familyId())
+                .query((rs, n) -> new Saved(rs.getObject(1, UUID.class), rs.getObject(2, UUID.class), rs.getString(3),
+                        rs.getObject(4, LocalDate.class), rs.getString(5), rs.getString(6), rs.getString(7),
+                        rs.getString(8), rs.getLong(9), rs.getString(10), rs.getObject(11, UUID.class),
+                        rs.getObject(12, UUID.class)))
+                .optional().orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "That payment isn't there any more"));
+        if ("CHILD".equals(p.memberRole())) {
+            throw new ApiException(HttpStatus.BAD_REQUEST, "That is a kid's own spending from their pocket money, so they change it");
+        }
+        return p;
+    }
+
+    /** A saved payment, for the edit screen (Money > a payment > Change). */
+    @Transactional(readOnly = true)
+    public EditablePayment editable(CurrentMember me, UUID id) {
+        requireParent(me);
+        Saved p = saved(me, id);
+        Snapshot s = facts.load(me.familyId());
+        return editable(s, p, billPaidText(id));
+    }
+
+    private static EditablePayment editable(Snapshot s, Saved p, String billPaid) {
+        return new EditablePayment(p.id(), p.move(), p.occurredOn(), MoneyView.of(new Money(p.amountMinor(), s.currency())),
+                p.category(), ae.familyfinance.core.budgets.BudgetService.label(p.category()), p.description(), p.merchant(),
+                p.paidFrom(), p.transferTo(), ae.familyfinance.core.budgets.BudgetService.source(p.source(), null, false),
+                p.fullEdit(), "MANUAL".equals(p.source()), billPaid);
+    }
+
+    /**
+     * A parent corrects a saved payment: its budget (category), amount, date, shop or what paid it; or a move's amount,
+     * date and boxes. Budgets, box balances and card bills are worked out from the payments, so they follow at once.
+     * A bill the payment marked paid is matched again from the new details: a payment that no longer pays it makes it
+     * due again. A payment read from a statement or receipt keeps the document's amount, date and box.
+     */
+    @Transactional
+    public PaymentView changePayment(CurrentMember me, UUID id, PaymentChange in) {
+        requireParent(me);
+        Saved p = saved(me, id);
+        if ("CREDIT".equals(p.direction())) {
+            throw new ApiException(HttpStatus.BAD_REQUEST, "Money that came back (a refund) can't be changed here");
+        }
+        Snapshot before = facts.load(me.familyId());
+        String cur = before.currency();
+        boolean full = p.fullEdit();
+        if (!full && (in.amount() != null || in.occurredOn() != null
+                || (in.paidFromAccountId() != null && !in.paidFromAccountId().equals(p.paidFrom()))
+                || in.transferToAccountId() != null)) {
+            throw new ApiException(HttpStatus.BAD_REQUEST,
+                    "This one was read from a statement or receipt, so only its budget and shop can change");
+        }
+        UUID fromId = in.paidFromAccountId() == null ? p.paidFrom() : in.paidFromAccountId();
+        if (fromId == null) {
+            throw new ApiException(HttpStatus.BAD_REQUEST, "What paid for it? Pick a card, an account or cash");
+        }
+        AccountFact from = account(before, fromId);
+        AccountFact to = null;
+        if (p.move()) {
+            to = account(before, in.transferToAccountId() == null ? p.transferTo() : in.transferToAccountId());
+            if (from.isCard()) {
+                throw new ApiException(HttpStatus.BAD_REQUEST, "Money can't be moved out of a credit card here. Move it from a bank account or cash");
+            }
+            if (to.id().equals(from.id())) {
+                throw new ApiException(HttpStatus.BAD_REQUEST, "Pick two different places to move money between");
+            }
+        } else if (in.transferToAccountId() != null) {
+            throw new ApiException(HttpStatus.BAD_REQUEST, "A payment can't become a move. Undo it and add the move instead");
+        }
+        Money amount = in.amount() == null ? new Money(p.amountMinor(), cur) : Amounts.parse(in.amount(), cur, "amount");
+        LocalDate today = LocalDate.now(clock);
+        LocalDate date = in.occurredOn() == null ? p.occurredOn() : in.occurredOn();
+        if (date.isAfter(today)) {
+            throw new ApiException(HttpStatus.BAD_REQUEST, "That date is in the future");
+        }
+        String category = p.move() ? (to.isCard() ? "CARD_PAYMENT" : "TRANSFER")
+                : in.category() == null ? p.category() : in.category().toUpperCase(Locale.ROOT);
+        if (!p.move() && !CATEGORIES.contains(category)) {
+            throw new ApiException(HttpStatus.BAD_REQUEST, "Pick one of: " + String.join(", ", CATEGORIES));
+        }
+        String merchant = in.merchant() == null ? p.merchant() : in.merchant().isBlank() ? null : in.merchant().trim();
+        String description = in.description() == null || in.description().isBlank() ? p.description() : in.description().trim();
+        if (p.move() && in.description() == null && (in.transferToAccountId() != null)) {
+            description = to.isCard() ? "Card payment, " + to.label() : "Moved to " + to.label();
+        }
+        boolean boxChanged = !from.id().equals(p.paidFrom())
+                || (p.move() && !to.id().equals(p.transferTo()));
+        // A box's running balance counts payments recorded after its balance was typed. A payment moved to another
+        // box is news to that box, so it counts as recorded now
+        db.sql("""
+                UPDATE ledger_transaction
+                SET occurred_on = ?, description = ?, merchant = ?, category = ?, amount_minor = ?,
+                    paid_from_account_id = ?, transfer_to_account_id = ?,
+                    duplicate_hash = CASE WHEN source = 'MANUAL' THEN ? ELSE duplicate_hash END,
+                    created_at = CASE WHEN ? THEN now() ELSE created_at END
+                WHERE id = ? AND family_id = ?
+                """).params(date, cut(description, 255), cut(merchant, 160), category, amount.minor(), from.id(),
+                        to == null ? null : to.id(), hash(p.memberId() == null ? me.memberId() : p.memberId(), date, amount, description),
+                        boxChanged, id, me.familyId())
+                .update();
+        // The bill this paid (if any) is matched again from the new details
+        db.sql("DELETE FROM commitment_paid WHERE ledger_transaction_id = ?").param(id).update();
+        BillMatch.Match bill = to != null ? null
+                : billPayments.markFrom(me.familyId(), me.memberId(), id, date, amount.minor(), description, merchant);
+        Snapshot s = facts.load(me.familyId());
+        AccountFact fromAfter = account(s, from.id());
+        Money leftAfter = leftIn(s, fromAfter, date);
+        // What the box had for it, this payment taken out again
+        Money left = leftAfter == null ? null : leftAfter.plus(amount);
+        String warning = left == null ? null : warning(fromAfter, left, amount);
+        CardBill cardBill = to != null ? (to.isCard() ? bill(s, to) : null) : from.isCard() ? bill(s, from, billWith(s, from, date)) : null;
+        String billPaid = bill == null ? null : billPaidText(bill.name(), bill.dueOn());
+        return new PaymentView(id, date, description, merchant, category, MoneyView.of(amount), from.id(),
+                from.label(), to == null ? null : to.id(), cardBill, left == null ? null : MoneyView.of(left), warning,
+                bill == null ? null : bill.commitmentId(), bill == null ? null : bill.dueOn(), billPaid);
+    }
+
+    /** The bill a saved payment marked paid, in words; null when it pays none. */
+    private String billPaidText(UUID ledgerTx) {
+        return db.sql("""
+                SELECT c.name, p.due_on FROM commitment_paid p JOIN commitment c ON c.id = p.commitment_id
+                WHERE p.ledger_transaction_id = ? LIMIT 1
+                """).param(ledgerTx)
+                .query((rs, n) -> billPaidText(rs.getString(1), rs.getObject(2, LocalDate.class)))
+                .optional().orElse(null);
+    }
+
+    private static String billPaidText(String name, LocalDate dueOn) {
+        return name + " due " + DateTimeFormatter.ofPattern("d MMM", Locale.ENGLISH).format(dueOn)
+                + " is marked paid, so the plan won't take it off again.";
     }
 
     @Transactional(readOnly = true)
