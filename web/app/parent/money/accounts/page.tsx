@@ -85,8 +85,10 @@ export default function AccountsPage() {
     <div className="stack">
       <MoneyHeader sub="What the family pays from" />
       <p className="muted">
-        You type these in once. The app never connects to your bank, so balances are your own estimate.
+        You type these in once. Each one then keeps its own balance: paying from it takes money off, and moving money
+        into it adds. The app never connects to your bank, so balances are your own estimate.
       </p>
+      <Link href="/parent/money/add?move=1" className="link">Move money between them, like cash out of the bank or paying a card bill</Link>
 
       {GROUPS.map((g) => (
         <section key={g.kind} className="stack" style={{ gap: 10 }}>
@@ -128,7 +130,13 @@ export default function AccountsPage() {
               ) : (
                 <div>
                   <p style={{ fontSize: 24, fontWeight: 300, fontVariantNumeric: "tabular-nums" }}>{aed(a.balanceMinor)}</p>
-                  <p className="est">Estimated · as of {a.asOf}</p>
+                  {a.sinceTypedMinor ? (
+                    <p className="est">
+                      You typed {aed(a.typedMinor ?? 0)} on {a.asOf} · {a.sinceTypedMinor < 0 ? "−" : "+"}{aed(Math.abs(a.sinceTypedMinor))} since, from payments and moves
+                    </p>
+                  ) : (
+                    <p className="est">Estimated · as of {a.asOf}</p>
+                  )}
                 </div>
               )}
               {live && (editing === a.id ? (

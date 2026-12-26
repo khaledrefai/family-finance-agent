@@ -376,7 +376,7 @@ public class DocumentService {
                 }
             }
             if (updateBalance && doc.closingMinor() != null && doc.date() != null && !doc.date().isBefore(account.asOf())) {
-                db.sql("UPDATE money_account SET balance_minor = ?, balance_as_of = ? WHERE id = ? AND family_id = ?")
+                db.sql("UPDATE money_account SET balance_minor = ?, balance_as_of = ?, balance_typed_at = now() WHERE id = ? AND family_id = ?")
                         .params(doc.closingMinor(), doc.date(), account.id(), me.familyId()).update();
             }
         }

@@ -359,6 +359,8 @@ export const accounts: {
   balanceMinor: number; asOf: string;
   limitMinor?: number; usedShare?: number; statementDay?: number; dueDay?: number;
   bill?: { soFarMinor: number; due: string; freeByDueMinor: number; ok: boolean };
+  // Bank and cash: the balance last typed, and what payments and moves since changed it by
+  typedMinor?: number; sinceTypedMinor?: number; savings?: boolean;
 }[] = [
   { id: "enbd", kind: "BANK", label: "Emirates NBD current", last4: "4821", owner: "Omar", balanceMinor: 1_845_000, asOf: "24 Oct" },
   { id: "adcb", kind: "BANK", label: "ADCB savings", last4: "1093", owner: "Sara", balanceMinor: 3_260_000, asOf: "20 Oct" },

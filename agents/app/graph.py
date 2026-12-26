@@ -95,7 +95,8 @@ def is_spend_log(state: ChatState) -> bool:
 def is_parent_payment(state: ChatState) -> bool:
     """A parent saying what they paid: "I bought groceries with 400 aed". Saved as a payment, not a question."""
     text = state.get("message", "")
-    return state.get("role") == "PARENT" and payments.is_payment(text) and not rules.is_rule_text(text.lower())
+    return (state.get("role") == "PARENT" and (payments.is_payment(text) or payments.is_move(text))
+            and not rules.is_rule_text(text.lower()))
 
 
 def route_message(state: ChatState) -> ChatState:
