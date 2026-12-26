@@ -15,6 +15,7 @@ import { useSession } from "../use-session";
 import { FeedbackBanner } from "../feedback-banner";
 import { FreshProgress, freshStart } from "@/lib/fresh-start";
 import { PayArrived } from "./pay-arrived";
+import { BeforePay } from "./before-pay";
 
 // Today answers one question: does anything need me? In this order: what is free this month (with the three
 // quick actions), Needs you (waiting requests, then only the alerts that need a look), the next three bills,
@@ -125,6 +126,9 @@ export default function TodayPage() {
   // below zero. Then Today leads with the month and asks for the balance instead.
   const afterPay = cashflow?.untilNextIncome?.freeAfterPay ?? null;
   const pendingPay = cashflow?.untilNextIncome?.payPending?.[0] ?? null;
+  const spendable = accountsLive
+    ? accounts.filter((a) => a.kind === "CASH" || (a.kind === "BANK" && !a.savings)).map((a) => ({ id: a.id, label: a.label }))
+    : [];
   const noBalance = accountsLive && !accounts.some((a) => a.kind === "BANK" || a.kind === "CASH");
 
   return (
@@ -196,7 +200,12 @@ export default function TodayPage() {
       </section>
 
       {!noBalance && (cashflow?.untilNextIncome?.payPending?.length ?? 0) > 0 && (
-        <PayArrived pending={cashflow!.untilNextIncome.payPending!} onChanged={reloadMoney} />
+        <PayArrived pending={cashflow!.untilNextIncome.payPending!} accounts={spendable} onChanged={reloadMoney} />
+      )}
+      {!noBalance && !freshPlan && cashflow?.untilNextIncome && (
+        <BeforePay dues={cashflow.untilNextIncome.dues ?? []} free={cashflow.untilNextIncome.free}
+          payday={monthly.payday} typedBeforePay={cashflow.untilNextIncome.typedBeforePay ?? null}
+          accounts={spendable} onChanged={reloadMoney} />
       )}
 
       <FeedbackBanner memberId={me.memberId} demo={me.demo} />

@@ -132,12 +132,15 @@ public class MoneyFacts {
             }
         }
         java.util.Set<CashflowEngine.Arrived> arrived = arrived(family, today);
-        Facts facts = new Facts(today, currency, incomes, commitments, budgets, goals, spendable, dues, balancesAsOf, arrived);
+        java.util.Set<CashflowEngine.Paid> paid = billsPaid(family, today);
+        String typedBeforePay = typedBeforePay(family, today);
+        Facts facts = new Facts(today, currency, incomes, commitments, budgets, goals, spendable, dues, balancesAsOf, arrived,
+                0, paid, typedBeforePay);
         CashflowEngine engine = new CashflowEngine(facts);
         Tax tax = tax(family, place[1], taxed, engine, today, currency);
         if (tax.active() && !tax.keptApart() && tax.pot().heldInAccounts().isPositive()) {
             engine = new CashflowEngine(new Facts(today, currency, incomes, commitments, budgets, goals, spendable, dues,
-                    balancesAsOf, arrived, tax.pot().heldInAccounts().minor()));
+                    balancesAsOf, arrived, tax.pot().heldInAccounts().minor(), paid, typedBeforePay));
         }
         return new Snapshot(family, today, currency, incomes, commitments, budgets, goals, accounts, cardLines, bills,
                 engine, tax);
@@ -178,6 +181,31 @@ public class MoneyFacts {
                 """).params(family, today.minusMonths(2))
                 .query((rs, n) -> new CashflowEngine.Arrived(rs.getObject(1, UUID.class), rs.getObject(2, LocalDate.class)))
                 .list());
+    }
+
+    /** Bill payments a parent marked as paid, from the last two months on (older ones no longer matter). */
+    private java.util.Set<CashflowEngine.Paid> billsPaid(UUID family, LocalDate today) {
+        return new java.util.HashSet<>(db.sql("""
+                SELECT p.commitment_id, p.due_on FROM commitment_paid p JOIN commitment c ON c.id = p.commitment_id
+                WHERE c.family_id = ? AND p.due_on >= ?
+                """).params(family, today.minusMonths(2))
+                .query((rs, n) -> new CashflowEngine.Paid(rs.getObject(1, UUID.class), rs.getObject(2, LocalDate.class)))
+                .list());
+    }
+
+    /**
+     * A pay a parent said is in (without picking an account) after every current account and cash balance was last
+     * typed: those balances can't hold it, so Today asks for today's balance. Null when there is none.
+     */
+    private String typedBeforePay(UUID family, LocalDate today) {
+        return db.sql("""
+                SELECT i.name FROM income_arrival a JOIN income i ON i.id = a.income_id
+                WHERE i.family_id = ? AND a.account_id IS NULL AND a.pay_on >= ?
+                  AND a.confirmed_at > (SELECT max(m.balance_typed_at) FROM money_account m
+                                        WHERE m.family_id = ? AND m.status = 'ACTIVE'
+                                          AND (m.kind = 'CASH' OR (m.kind = 'BANK' AND NOT m.is_savings)))
+                ORDER BY a.confirmed_at DESC LIMIT 1
+                """).params(family, today.minusDays(35), family).query(String.class).optional().orElse(null);
     }
 
     /** Incomes as the plan uses them (after any tax share); those with a share are also added to {@code taxed}, as typed. */
@@ -295,7 +323,8 @@ public class MoneyFacts {
 
     /**
      * For each bank account and cash box, what changed since its balance was typed: payments out of it (−),
-     * refunds into it (+), and money moved into it from another account (+). Only what was recorded after the
+     * refunds into it (+), money moved into it from another account (+), pay a parent said landed in it (+) and bills
+     * a parent marked as paid from it (−). Only what was recorded after the
      * balance was typed and happened on or after its date counts: anything else is already in the typed balance.
      */
     private Map<UUID, Long> movedSinceTyped(UUID family) {
@@ -310,12 +339,20 @@ public class MoneyFacts {
                       UNION ALL
                       SELECT t.transfer_to_account_id, t.occurred_on, t.created_at, t.amount_minor
                       FROM ledger_transaction t
-                      WHERE t.family_id = ? AND t.duplicate_of_id IS NULL AND t.transfer_to_account_id IS NOT NULL) x
+                      WHERE t.family_id = ? AND t.duplicate_of_id IS NULL AND t.transfer_to_account_id IS NOT NULL
+                      UNION ALL
+                      SELECT r.account_id, r.pay_on, r.confirmed_at, r.amount_minor
+                      FROM income_arrival r JOIN income i ON i.id = r.income_id
+                      WHERE i.family_id = ? AND r.account_id IS NOT NULL AND r.amount_minor IS NOT NULL
+                      UNION ALL
+                      SELECT p.account_id, p.paid_on, p.confirmed_at, -p.amount_minor
+                      FROM commitment_paid p JOIN commitment c ON c.id = p.commitment_id
+                      WHERE c.family_id = ? AND p.account_id IS NOT NULL) x
                   ON x.account_id = a.id
                 WHERE a.family_id = ? AND a.kind <> 'CREDIT_CARD'
                   AND x.created_at > a.balance_typed_at AND x.occurred_on >= a.balance_as_of
                 GROUP BY a.id
-                """).params(family, family, family)
+                """).params(family, family, family, family, family)
                 .query((rs, n) -> out.put(rs.getObject(1, UUID.class), rs.getLong(2))).list();
         return out;
     }

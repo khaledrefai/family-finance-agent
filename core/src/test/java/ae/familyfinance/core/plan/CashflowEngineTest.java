@@ -234,4 +234,42 @@ class CashflowEngineTest {
         assertThat(u.freeAfterPay().minor()).isZero();
         assertThat(u.free().minor()).isZero();
     }
+
+    // ---- the pay cycle: bills a parent marked as paid are not taken off again (khaled, 26 Dec 2026)
+
+    private static CashflowEngine cycle(java.util.Set<CashflowEngine.Paid> paid, CommitmentFact... bills) {
+        return new CashflowEngine(new Facts(PAY_DAY, "AED", List.of(salary(2_500_000, PAY_DAY)), List.of(bills),
+                List.of(), List.of(), 2_600_000, List.of(), null, java.util.Set.of(), 0, paid, null));
+    }
+
+    @Test
+    void a_bill_due_today_counts_until_it_is_marked_paid() {
+        CommitmentFact du = monthly("du", 40_000, PAY_DAY);
+        assertThat(cycle(java.util.Set.of(), du).summary().untilNextIncome().dues())
+                .anySatisfy(d -> {
+                    assertThat(d.on()).isEqualTo(PAY_DAY);
+                    assertThat(d.commitmentId()).isEqualTo(du.id());
+                    assertThat(d.note()).isEqualTo("Due today");
+                });
+        assertThat(cycle(java.util.Set.of(new CashflowEngine.Paid(du.id(), PAY_DAY)), du).summary().untilNextIncome().dues())
+                .noneMatch(d -> d.on().equals(PAY_DAY));
+    }
+
+    @Test
+    void rent_paid_early_from_last_months_pay_is_not_taken_off_again() {
+        CommitmentFact rent = monthly("Rent", 1_500_000, LocalDate.of(2027, 1, 1));
+        long before = cycle(java.util.Set.of(), rent).summary().untilNextIncome().free().minor();
+        long after = cycle(java.util.Set.of(new CashflowEngine.Paid(rent.id(), LocalDate.of(2027, 1, 1))), rent)
+                .summary().untilNextIncome().free().minor();
+        assertThat(after - before).isEqualTo(1_500_000);
+    }
+
+    @Test
+    void a_short_cycle_lists_the_bills_that_make_it_short() {
+        CommitmentFact rent = monthly("Rent", 2_000_000, LocalDate.of(2027, 1, 1));
+        CommitmentFact school = monthly("School bus", 900_000, LocalDate.of(2027, 1, 5));
+        Cashflow.UntilNextIncome u = cycle(java.util.Set.of(), rent, school).summary().untilNextIncome();
+        assertThat(u.free().minor()).isNegative();
+        assertThat(u.dues()).extracting(Cashflow.DueView::name).containsExactly("Rent", "School bus");
+    }
 }

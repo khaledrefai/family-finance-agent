@@ -3,13 +3,18 @@
 import { useEffect, useState } from "react";
 import { core, day, PayPending } from "@/lib/live";
 
-// Pay day: the app can't see the bank, so it asks. Until a parent says the pay is in (or types the balance again on
-// a later day), the core keeps adding it to the typed balance, so the bills after pay day are paid from it and the
-// number doesn't go below zero just because the salary hasn't landed yet. "Not yet" only hides the card for today.
+// Pay day: the app can't see the bank, so it asks. "Yes, it's in" adds the pay to the account it landed in, like a
+// line in a cash book, so a balance typed before it came is still right. "It's already in the balance I typed" is for
+// a parent who typed the new balance. "Not yet" only hides the card for today; the pay still counts as on its way.
 const HIDE_KEY = "ffc-pay-not-yet";
 
-export function PayArrived({ pending, onChanged }: { pending: PayPending[]; onChanged: () => void }) {
+export type SpendableAccount = { id: string; label: string };
+
+export function PayArrived({ pending, accounts, onChanged }: {
+  pending: PayPending[]; accounts: SpendableAccount[]; onChanged: () => void;
+}) {
   const [hidden, setHidden] = useState<string[]>([]);
+  const [asking, setAsking] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -26,11 +31,12 @@ export function PayArrived({ pending, onChanged }: { pending: PayPending[]; onCh
   const pay = pending.find((p) => !hidden.includes(key(p)));
   if (!pay) return null;
 
-  async function yes() {
+  async function arrived(accountId?: string) {
     setBusy(true);
     setError(null);
     try {
-      await core.payArrived(pay!.incomeId, pay!.on);
+      await core.payArrived(pay!.incomeId, pay!.on, accountId);
+      setAsking(false);
       onChanged();
     } catch (e) {
       setError((e as Error).message);
@@ -52,17 +58,33 @@ export function PayArrived({ pending, onChanged }: { pending: PayPending[]; onCh
   return (
     <section className="card" aria-label="Has your pay arrived?" style={{ display: "grid", gap: 6 }}>
       <span className="card-title">Has your {pay.name} arrived?</span>
-      <p style={{ margin: 0 }}>
-        {pay.name} of {pay.amount.text} was due on {day(pay.on)}. Until you say it&apos;s in, the app adds it to your
-        balance, so the bills after pay day come out of it.
-      </p>
-      <p className="muted" style={{ margin: 0, fontSize: 13 }}>
-        Tap yes only once the money shows in your bank app and in the balance you typed.
-      </p>
-      <div className="tip-actions">
-        <button type="button" onClick={yes} disabled={busy}>{busy ? "Saving…" : "Yes, it's in"}</button>
-        <button type="button" className="text" onClick={notYet} disabled={busy}>Not yet</button>
-      </div>
+      {!asking ? (
+        <>
+          <p style={{ margin: 0 }}>
+            {pay.name} of {pay.amount.text} was due on {day(pay.on)}. Until it is in, only the money already in your
+            accounts counts as free to spend.
+          </p>
+          <div className="tip-actions">
+            <button type="button" onClick={() => setAsking(true)} disabled={busy}>Yes, it&apos;s in</button>
+            <button type="button" className="text" onClick={notYet} disabled={busy}>Not yet</button>
+          </div>
+        </>
+      ) : (
+        <>
+          <p style={{ margin: 0 }}>Where did it land? The app adds {pay.amount.text} to that balance.</p>
+          <div style={{ display: "grid", gap: 6 }}>
+            {accounts.map((a) => (
+              <button key={a.id} type="button" onClick={() => arrived(a.id)} disabled={busy}>
+                {busy ? "Saving…" : `Add it to ${a.label}`}
+              </button>
+            ))}
+            <button type="button" className="text" onClick={() => arrived()} disabled={busy}>
+              I&apos;ve already typed my new balance with it
+            </button>
+            <button type="button" className="text" onClick={() => setAsking(false)} disabled={busy}>Back</button>
+          </div>
+        </>
+      )}
       {error && <p className="error" role="alert">{error}</p>}
     </section>
   );

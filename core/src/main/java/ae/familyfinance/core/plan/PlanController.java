@@ -144,7 +144,27 @@ public class PlanController {
         service.removeIncome(CurrentMember.from(jwt), id);
     }
 
-    public record ArrivedBody(@NotNull LocalDate on) {
+    /** {@code accountId}: where the pay landed, to add it to that running balance; null = the typed balance holds it. */
+    public record ArrivedBody(@NotNull LocalDate on, UUID accountId) {
+    }
+
+    /** {@code dueOn}: which payment of the bill; {@code accountId}: paid from there (null = already out of the balance). */
+    public record PaidBody(@NotNull LocalDate dueOn, UUID accountId) {
+    }
+
+    /** "Paid": this bill payment is done (today, or early), so the plan stops taking it off. A parent's tap. */
+    @PostMapping("/commitments/{id}/paid")
+    public Cashflow billPaid(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID id, @Valid @RequestBody PaidBody b,
+                             HttpServletRequest http) {
+        AgentRunFilter.refuseAgentCall(http, "Only a parent can mark a bill as paid, in the app");
+        return service.billPaid(CurrentMember.from(jwt), id, b.dueOn(), b.accountId());
+    }
+
+    @DeleteMapping("/commitments/{id}/paid")
+    public Cashflow billUnpaid(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID id, @RequestParam LocalDate dueOn,
+                               HttpServletRequest http) {
+        AgentRunFilter.refuseAgentCall(http, "Only a parent can change a bill, in the app");
+        return service.billUnpaid(CurrentMember.from(jwt), id, dueOn);
     }
 
     /** "Yes, it's in": this pay day's money has reached the account, so the balance already holds it. A parent's tap. */
@@ -152,7 +172,7 @@ public class PlanController {
     public Cashflow payArrived(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID id, @Valid @RequestBody ArrivedBody b,
                                HttpServletRequest http) {
         AgentRunFilter.refuseAgentCall(http, "Only a parent can say the pay has arrived, in the app");
-        return service.payArrived(CurrentMember.from(jwt), id, b.on());
+        return service.payArrived(CurrentMember.from(jwt), id, b.on(), b.accountId());
     }
 
     /** What a commission or sales income paid this month. */
