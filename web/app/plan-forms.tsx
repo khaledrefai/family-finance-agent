@@ -1,9 +1,10 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { aed } from "@/lib/api";
 import { MemberView } from "@/lib/api";
 import { CommitmentView, setupApi, Starter, typed } from "@/lib/setup";
-import { Loading, TRUST } from "./ui";
+import { Icon, Loading, TRUST } from "./ui";
 
 // The forms behind the family plan, shared by the first-run setup (/setup) and by the screens that change the plan
 // later (Budgets, Income and bills). Every amount comes from the core; these only send back what a parent typed.
@@ -185,6 +186,8 @@ export function BudgetsForm({ load, lede, saveLabel, onSaved, onBack }: {
   const [pocket, setPocket] = useState<Record<string, string>>({});
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  // Saved, but groceries and transport alone are more than is left after the bills: say so before going on
+  const [savedOver, setSavedOver] = useState<string | null>(null);
 
   useEffect(() => {
     load().then((s) => {
@@ -198,9 +201,14 @@ export function BudgetsForm({ load, lede, saveLabel, onSaved, onBack }: {
     setBusy(true);
     setError(null);
     try {
-      await setupApi.saveBudgets(
+      const check = await setupApi.saveBudgets(
         Object.entries(lines).map(([category, amount]) => ({ category, amount })),
         Object.entries(pocket).map(([memberId, weekly]) => ({ memberId, weekly })));
+      if (check && !check.fits) {
+        setSavedOver(check.message);
+        setBusy(false);
+        return;
+      }
       onSaved();
     } catch (err) {
       setError((err as Error).message);
@@ -210,14 +218,30 @@ export function BudgetsForm({ load, lede, saveLabel, onSaved, onBack }: {
 
   if (!starter) return error ? <p className="error" role="alert">{error}</p> : <Loading />;
 
+  // A rough total while typing, so a parent sees it before saving; the core does the real check on save
+  const fils = (text: string | undefined) => {
+    const t = (text ?? "").trim();
+    return /^\d+(\.\d{1,2})?$/.test(t) ? Math.round(Number(t) * 100) : 0;
+  };
+  const typedTotal = Object.values(lines).reduce((sum, t) => sum + fils(t), 0)
+    + Object.values(pocket).reduce((sum, t) => sum + Math.round((fils(t) * 52) / 12), 0);
+  const overBy = typedTotal - starter.room.minor;
+
   return (
     <>
       <p className="lede" style={{ marginBottom: 0 }}>{lede}</p>
       <section className="card" style={{ display: "grid", gap: 2 }}>
         <div className="row"><span>Income this month</span><b>{starter.income.text}</b></div>
-        <div className="row"><span>Commitments this month</span><b>{starter.commitments.text}</b></div>
+        <div className="row"><span>Bills and set-asides a month</span><b>{starter.commitments.text}</b></div>
         <div className="row total"><span>Left for everything else</span><b>{starter.room.text}</b></div>
-        <p className="muted" style={{ margin: "6px 0 0", fontSize: 13 }}>{starter.note}</p>
+        <div className="row"><span>Your budgets and pocket money</span><b>{aed(typedTotal)}</b></div>
+        {overBy > 0 ? (
+          <p className="warn-line" role="note"><Icon name="warn" size={16} />
+            <span>That&apos;s {aed(overBy)} more than is left after the bills. Take it off eating out, entertainment or pocket money
+              before you save: the app won&apos;t plan money the family doesn&apos;t have.</span></p>
+        ) : (
+          <p className="muted" style={{ margin: "6px 0 0", fontSize: 13 }}>{starter.note}</p>
+        )}
       </section>
 
       <section className="card" style={{ paddingTop: 4, paddingBottom: 4 }}>
@@ -252,10 +276,19 @@ export function BudgetsForm({ load, lede, saveLabel, onSaved, onBack }: {
         </section>
       )}
       <p className="trust">{TRUST} Type 0 to leave a budget out.</p>
-      <div className="actions">
-        {onBack && <button type="button" className="text" onClick={onBack}>Back</button>}
-        <button type="button" onClick={confirm} disabled={busy}>{busy ? "Saving…" : saveLabel}</button>
-      </div>
+      {savedOver ? (
+        <div className="draft" role="alert">
+          <p style={{ margin: 0 }}>{savedOver}</p>
+          <div className="actions" style={{ marginTop: 6 }}>
+            <button type="button" onClick={onSaved}>Go on</button>
+          </div>
+        </div>
+      ) : (
+        <div className="actions">
+          {onBack && <button type="button" className="text" onClick={onBack}>Back</button>}
+          <button type="button" onClick={confirm} disabled={busy}>{busy ? "Saving…" : saveLabel}</button>
+        </div>
+      )}
       {error && <p className="error" role="alert">{error}</p>}
     </>
   );

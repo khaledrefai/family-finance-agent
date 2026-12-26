@@ -26,6 +26,7 @@ export default function AddSpendingPage() {
   const [forWhom, setForWhom] = useState("Whole family");
   const [error, setError] = useState<string | null>(null);
   const [added, setAdded] = useState<string | null>(null);
+  const [warning, setWarning] = useState<string | null>(null);
   const { accounts, live } = useAccounts(!!me);
   const [check, setCheck] = useState<CardCheck | null>(null);
   const [members, setMembers] = useState<MemberView[]>([]);
@@ -62,6 +63,7 @@ export default function AddSpendingPage() {
       return;
     }
     setError(null);
+    setWarning(null);
     const from = accounts.find((a) => a.id === paidFrom)?.label ?? "";
     const what = `${category.toLowerCase()}${where ? `, ${where}` : ""}`;
     if (live) {
@@ -71,6 +73,7 @@ export default function AddSpendingPage() {
           paidFromAccountId: paidFrom, occurredOn: date || undefined,
         });
         setAdded(`Added: ${paid.amount.text} for ${what}, paid from ${paid.paidFrom}. It counts toward this month's budget.`);
+        setWarning(paid.warning);
       } catch (err) {
         setError((err as Error).message);
         return;
@@ -154,6 +157,7 @@ export default function AddSpendingPage() {
         <button type="submit" disabled={noAccounts}>Add it</button>
         {error && <p className="error" role="alert">{error}</p>}
         {added && <p className="muted" role="status">{added}</p>}
+        {warning && <p className="warn-line" role="alert"><Icon name="warn" size={16} /><span>{warning}</span></p>}
       </form>
 
       <p className="turn-agent" style={{ fontSize: 14 }}>

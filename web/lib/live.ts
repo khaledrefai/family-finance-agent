@@ -437,7 +437,9 @@ export const core = {
   setBalance: (accountId: string, balance: string) =>
     call<Account>(`/api/accounts/${accountId}/balance`, { method: "POST", body: JSON.stringify({ balance }) }),
   pay: (body: { amount: string; description?: string; merchant?: string; category: string; paidFromAccountId: string; occurredOn?: string }) =>
-    call<{ id: string; paidFrom: string; amount: MoneyView }>("/api/payments", { method: "POST", body: JSON.stringify(body) }),
+    // warning: the payment is more than the account or card had left; it is still recorded
+    call<{ id: string; paidFrom: string; amount: MoneyView; leftBefore: MoneyView | null; warning: string | null }>(
+      "/api/payments", { method: "POST", body: JSON.stringify(body) }),
   // Takes back a payment a parent typed in (Add spending, or told in Chat)
   undoPayment: (id: string) => call<void>(`/api/payments/${id}`, { method: "DELETE" }),
 };

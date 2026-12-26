@@ -219,7 +219,9 @@ public class SetupService {
                 """).param(me.familyId())
                 .query((rs, n) -> new Kid(rs.getObject(1, UUID.class), rs.getString(2), AgeBand.valueOf(rs.getString(3))))
                 .list();
-        return StarterBudgetEngine.starter(s.engine().plannedIncome(), s.engine().commitmentsDue(), adults, kids);
+        // The same income and bills the buckets split, and the budget check uses, so the form's numbers agree
+        PlanService.BudgetRoom room = plan.budgetRoom(s);
+        return StarterBudgetEngine.starter(room.income(), room.bills(), adults, kids);
     }
 
     /** The budgets and pocket money as they are now, with the engine's start as a guide: for changing them later. */
@@ -246,7 +248,7 @@ public class SetupService {
      * were, so the same step can be gone through again. An amount of 0 leaves that budget out.
      */
     @Transactional
-    public void saveBudgets(CurrentMember me, List<BudgetLine> lines, List<PocketLine> pocket) {
+    public BudgetLimitEngine.Check saveBudgets(CurrentMember me, List<BudgetLine> lines, List<PocketLine> pocket) {
         requireParent(me);
         String cur = currency(me.familyId());
         Set<String> seen = new HashSet<>();
@@ -288,8 +290,30 @@ public class SetupService {
         if (count("SELECT count(*) FROM budget WHERE family_id = ?", me.familyId()) == 0) {
             throw new ApiException(HttpStatus.BAD_REQUEST, "Type an amount for at least one budget, groceries for example, before you go on");
         }
+        // They must fit what the family has: income less bills. Too much is refused (and nothing is saved), unless
+        // it is all groceries and transport, which are saved with a warning
+        BudgetLimitEngine.Check check = budgetCheck(me.familyId(), cur);
+        if (check.blocked()) {
+            throw new ApiException(HttpStatus.UNPROCESSABLE_ENTITY, check.message());
+        }
         // Budgets changed after the buckets were confirmed: Everyday is fitted to them
         plan.refitBuckets(me);
+        return check;
+    }
+
+    /** The family's saved budgets and pocket money, a month, against its income less bills. */
+    private BudgetLimitEngine.Check budgetCheck(UUID family, String cur) {
+        Money[] sums = {Money.zero(cur), Money.zero(cur)};
+        db.sql("SELECT member_id, bucket, period, limit_minor FROM budget WHERE family_id = ?").param(family)
+                .query((rs, n) -> {
+                    Money limit = new Money(rs.getLong(4), cur);
+                    Money monthly = "WEEKLY".equals(rs.getString(3)) ? limit.scaled(52, 12) : limit;
+                    boolean need = rs.getObject(1) == null && "EVERYDAY".equals(rs.getString(2));
+                    sums[need ? 0 : 1] = sums[need ? 0 : 1].plus(monthly);
+                    return null;
+                }).list();
+        PlanService.BudgetRoom room = plan.budgetRoom(facts.load(family));
+        return BudgetLimitEngine.check(room.income(), room.bills(), sums[0], sums[1]);
     }
 
     // ------------------------------------------------------------------ first goal

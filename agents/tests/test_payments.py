@@ -84,6 +84,13 @@ def test_with_the_ai_off_a_parent_records_groceries_and_gets_undo(fake_core):
     assert recorded and recorded[0]["refs"] == ["22222222-2222-2222-2222-000000000001"]
 
 
+def test_the_core_warning_for_more_than_the_account_has_is_said(fake_core):
+    as_parent(fake_core, "Sara")
+    fake_core.payment_warning = "That's AED 15 more than the AED 70 the app thinks is in cash at home. It's recorded."
+    res = TestClient(app).post("/chat", json={"message": "taxi to the airport 85 dirhams cash"}, headers=AUTH).json()
+    assert "AED 15 more than the AED 70" in res["reply"]          # the core's words, not a sum of ours
+
+
 def test_a_named_card_is_not_called_a_guess(fake_core):
     as_parent(fake_core, "Sara")
     res = TestClient(app).post("/chat", json={"message": "taxi to the airport 85 dirhams cash"}, headers=AUTH).json()

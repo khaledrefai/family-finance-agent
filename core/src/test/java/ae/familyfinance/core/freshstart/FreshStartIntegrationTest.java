@@ -61,7 +61,7 @@ class FreshStartIntegrationTest extends PostgresIntegrationTest {
                 .formatted(today.plusDays(2))).andExpect(status().isCreated());
         postJson("/api/setup/budgets", t, """
                 {"lines":[{"category":"GROCERIES","amount":"3000"},{"category":"EATING_OUT","amount":"1200"}]}""")
-                .andExpect(status().isNoContent());
+                .andExpect(status().isOk());
         String bank = read(postJson("/api/accounts", t, """
                 {"kind":"BANK","label":"Current","balance":"8000","asOf":"%s"}""".formatted(today.minusDays(5)))
                 .andExpect(status().isCreated())).get("id").asText();

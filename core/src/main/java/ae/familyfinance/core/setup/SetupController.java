@@ -123,10 +123,9 @@ public class SetupController {
 
     /** A parent confirms the first budgets (as the engine started them, or changed). */
     @PostMapping("/api/setup/budgets")
-    @ResponseStatus(HttpStatus.NO_CONTENT)
-    public void saveBudgets(@AuthenticationPrincipal Jwt jwt, @Valid @RequestBody BudgetsBody b, HttpServletRequest http) {
+    public BudgetLimitEngine.Check saveBudgets(@AuthenticationPrincipal Jwt jwt, @Valid @RequestBody BudgetsBody b, HttpServletRequest http) {
         AgentRunFilter.refuseAgentCall(http, "Only a parent can confirm the budgets, in the app");
-        setup.saveBudgets(CurrentMember.from(jwt),
+        return setup.saveBudgets(CurrentMember.from(jwt),
                 b.lines() == null ? List.of() : b.lines().stream().map(l -> new BudgetLine(l.category(), l.amount())).toList(),
                 b.pocket() == null ? List.of() : b.pocket().stream().map(p -> new PocketLine(p.memberId(), p.weekly())).toList());
     }
