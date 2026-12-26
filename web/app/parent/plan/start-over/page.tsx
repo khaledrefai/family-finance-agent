@@ -96,7 +96,7 @@ export default function StartOverPage() {
 
   return (
     <div className="stack">
-      <Back href="/parent/plan" label="Plan" />
+      <Back href="/parent/family" label="Family" />
       <Masthead title="Start over" sub="Lost track of some money? Begin again from what you really have now." />
       {note && <p role="status" className="muted">{note}</p>}
 

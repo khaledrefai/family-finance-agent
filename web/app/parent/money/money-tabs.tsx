@@ -2,30 +2,23 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { Icon, Masthead } from "../../ui";
+import { Masthead } from "../../ui";
 
-// Header and the four sections of the Money tab. Bills and uploads are sections of the overview.
+// Header and the sections of the Money tab: where the money is and where it went (Overview), every line in and out
+// (Statement), budgets, each account, and the month's plan (Month). Adding spending is on the + button, bills on the Bills tab.
 const SECTIONS = [
   { href: "/parent/money", label: "Overview" },
+  { href: "/parent/money/statement", label: "Statement" },
   { href: "/parent/money/budgets", label: "Budgets" },
   { href: "/parent/money/accounts", label: "Accounts" },
-  { href: "/parent/money/statement", label: "Statement" },
+  { href: "/parent/money/month", label: "Month" },
 ];
 
 export function MoneyHeader({ sub }: { sub: string }) {
   const path = usePathname();
   return (
     <>
-      <Masthead
-        title="Money"
-        sub={sub}
-        action={
-          <Link href="/parent/money/add" className="btn" style={{ flex: "none", minHeight: 44, padding: "0 14px", fontSize: 14 }}>
-            <Icon name="plus" size={16} />
-            Add spending
-          </Link>
-        }
-      />
+      <Masthead title="Money" sub={sub} />
       <nav className="seg" aria-label="Money sections">
         {SECTIONS.map((s) => (
           <Link key={s.label} href={s.href} aria-current={s.href === path ? "page" : undefined}>

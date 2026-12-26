@@ -87,6 +87,15 @@ const ICONS: Record<string, React.ReactNode> = {
     </>
   ),
   back: <path d="M15 5l-7 7 7 7" />,
+  move: <path d="M4 9h14l-3-3M20 15H6l3 3" />,
+  pen: <path d="M12 20h9M4 16L15 5l3 3L7 19H4z" />,
+  salary: <path d="M12 3v18M17 7H9.5a2.5 2.5 0 0 0 0 5h5a2.5 2.5 0 0 1 0 5H6" />,
+  fix: (
+    <>
+      <path d="M4 20h4L19 9l-4-4L4 16z" />
+      <path d="M13.5 6.5l4 4" />
+    </>
+  ),
   tag: (
     <>
       <path d="M3 12.2V4.5A1.5 1.5 0 0 1 4.5 3h7.7l8.3 8.3a1.5 1.5 0 0 1 0 2.1l-7.1 7.1a1.5 1.5 0 0 1-2.1 0z" />
@@ -103,14 +112,18 @@ export function Icon({ name, size = 22 }: { name: keyof typeof ICONS; size?: num
   );
 }
 
-type Tab = { href: string; label: string; icon: keyof typeof ICONS };
+// `also` lists other pages that light the tab up. The tab whose path matches longest wins, so Income and bills
+// (under /parent/plan) lights Bills, not Plan.
+type Tab = { href: string; label: string; icon: keyof typeof ICONS; also?: string[] };
 
+// Parent tabs are named after jobs: what needs me (Today), where the money is and went (Money), what is due (Bills),
+// the months ahead (Plan) and the people and settings (Family). Chat is a button at the top of every parent screen.
 const PARENT_TABS: Tab[] = [
-  { href: "/parent", label: "Today", icon: "today" },
+  { href: "/parent", label: "Today", icon: "today", also: ["/parent/why", "/parent/summary", "/parent/alerts", "/parent/agents"] },
   { href: "/parent/money", label: "Money", icon: "money" },
+  { href: "/parent/bills", label: "Bills", icon: "receipt", also: ["/parent/plan/income-bills", "/parent/plan/tax"] },
   { href: "/parent/plan", label: "Plan", icon: "plan" },
-  { href: "/parent/family", label: "Family", icon: "family" },
-  { href: "/parent/ask", label: "Chat", icon: "ask" },
+  { href: "/parent/family", label: "Family", icon: "family", also: ["/parent/plan/start-over", "/parent/feedback"] },
 ];
 
 const CHILD_TABS: Tab[] = [
@@ -120,16 +133,19 @@ const CHILD_TABS: Tab[] = [
   { href: "/child/stars", label: "Stars", icon: "star" },
 ];
 
-// The bottom tab bar. A tab is current for its own page and every page under it,
-// except the two home tabs, which only match themselves (and the request, summary and notifications pages for Today).
+// The bottom tab bar. A tab is current for its own page and every page under it, and for the pages in `also`;
+// the home tab only matches itself and its `also` pages. When two tabs match, the longer path wins.
 export function TabBar({ who }: { who: "parent" | "child" }) {
   const path = usePathname();
   const tabs = who === "parent" ? PARENT_TABS : CHILD_TABS;
   const home = tabs[0].href;
-  const current = (href: string) =>
-    href === home
-      ? path === home || path.startsWith(`${home}/why`) || path.startsWith(`${home}/summary`) || path.startsWith(`${home}/alerts`)
-      : path.startsWith(href);
+  const under = (p: string) => path === p || path.startsWith(`${p}/`);
+  const score = (t: Tab) => Math.max(
+    t.href === home ? (path === home ? home.length : -1) : under(t.href) ? t.href.length : -1,
+    ...(t.also ?? []).map((p) => (under(p) ? p.length : -1)),
+  );
+  const best = Math.max(...tabs.map(score));
+  const current = (t: Tab) => best >= 0 && score(t) === best;
 
   // Room for the fixed bar at the bottom of the page.
   useEffect(() => {
@@ -142,7 +158,7 @@ export function TabBar({ who }: { who: "parent" | "child" }) {
     <nav className="tabbar" aria-label={who === "parent" ? "Parent" : "Kid"}>
       <div className="tabbar-inner">
         {tabs.map((t) => (
-          <Link key={t.href} href={t.href} className="tab" aria-current={current(t.href) ? "page" : undefined}>
+          <Link key={t.href} href={t.href} className="tab" aria-current={current(t) ? "page" : undefined}>
             <Icon name={t.icon} />
             {t.label}
           </Link>
@@ -152,14 +168,25 @@ export function TabBar({ who }: { who: "parent" | "child" }) {
   );
 }
 
+// Every parent screen's header carries a Chat button at the top right (Chat has no tab), beside the screen's own action.
 export function Masthead({ title, sub, action }: { title: string; sub?: string; action?: React.ReactNode }) {
+  const path = usePathname() ?? "";
+  const chat = path.startsWith("/parent") && !path.startsWith("/parent/ask");
   return (
     <header className="masthead">
       <div>
         <h1>{title}</h1>
         {sub && <p className="muted">{sub}</p>}
       </div>
-      {action}
+      {chat ? (
+        <span className="head-actions">
+          {action}
+          <Link href="/parent/ask" className="chat-btn" aria-label="Chat with the coach">
+            <Icon name="ask" size={18} />
+            <span>Chat</span>
+          </Link>
+        </span>
+      ) : action}
     </header>
   );
 }

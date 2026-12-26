@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useEffect, useState } from "react";
-import { aed, api, MemberView, plain, cur, uaeFeatures } from "@/lib/api";
+import { aed, api, MemberView, plain, cur } from "@/lib/api";
 import { advice as adviceApi, BudgetMonth, CardCheck, core, dayLongMonth, Goal, useAccounts, useLive, useMoney, WaysToSave } from "@/lib/live";
 import { familyGoal, waysToSave } from "@/lib/sample";
 import { Chit } from "../chit";
@@ -17,8 +17,8 @@ import { FreshProgress, freshStart } from "@/lib/fresh-start";
 import { PayArrived } from "./pay-arrived";
 import { BeforePay } from "./before-pay";
 
-// Today answers one question: does anything need me? In this order: what is free this month (with the three
-// quick actions), Needs you (waiting requests, then only the alerts that need a look), the next three bills,
+// Today answers one question: does anything need me? In this order: what is free until pay day, pay that came in,
+// Needs you (waiting requests, then only the alerts that need a look), what comes out before pay day (Paid on each),
 // one way to save at a time, the family goal in one line, and what was decided (folded until asked for).
 // A covered bill stays in Coming up; colour only marks what is short or over.
 // The Waiting list updates live: when a kid asks on their phone, it lands here without a reload (week 5).
@@ -28,7 +28,7 @@ import { BeforePay } from "./before-pay";
 const THIS_MONTH = new Intl.DateTimeFormat("en-GB", { month: "long", timeZone: "Asia/Dubai" }).format(new Date());
 
 export default function TodayPage() {
-  const { me, requests, error, setError, reload, logout } = useSession("PARENT");
+  const { me, requests, error, setError, reload } = useSession("PARENT");
   const [members, setMembers] = useState<MemberView[]>([]);
   const [justDecided, setJustDecided] = useState<string | null>(null);
   // Ways to save: each tip can be dismissed or snoozed to next month. Live, the core keeps that for the family.
@@ -106,7 +106,7 @@ export default function TodayPage() {
   const alerts: { key: string; href: string; tone: "warn" | "bad"; icon: "calendar" | "card" | "warn"; title: string; text?: string }[] = [];
   if (moneyLive && nextBill?.state === "short") {
     alerts.push({
-      key: "bill", href: "/parent/money#bills", tone: (nextBill.daysLeft ?? 0) > 14 ? "warn" : "bad", icon: "calendar",
+      key: "bill", href: "/parent/bills", tone: (nextBill.daysLeft ?? 0) > 14 ? "warn" : "bad", icon: "calendar",
       title: `${nextBill.name} due ${nextBill.daysLeft === 1 ? "tomorrow" : `in ${nextBill.daysLeft} days`}`,
       text: `${aed(nextBill.amountMinor)} still to put aside before ${nextBill.due}. Money shows the month by month plan.`,
     });
@@ -130,18 +130,14 @@ export default function TodayPage() {
     ? accounts.filter((a) => a.kind === "CASH" || (a.kind === "BANK" && !a.savings)).map((a) => ({ id: a.id, label: a.label }))
     : [];
   const noBalance = accountsLive && !accounts.some((a) => a.kind === "BANK" || a.kind === "CASH");
+  const beforePayShown = !noBalance && !freshPlan && !!cashflow?.untilNextIncome;
 
   return (
     <div className="stack">
       <Masthead
         title={`Hi ${me.displayName}`}
         sub={me.familyName}
-        action={
-          <span className="head-actions">
-            <BellLink />
-            <button className="text" onClick={logout}>Log out</button>
-          </span>
-        }
+        action={<BellLink />}
       />
       {error && <p className="error" role="alert">{error}</p>}
 
@@ -191,32 +187,10 @@ export default function TodayPage() {
         {!noBalance && !freshPlan && (
           <Link href="/parent/plan/start-over" className="hero-link">Doesn&apos;t match your bank? Start over</Link>
         )}
-        <nav className="quick" aria-label="Quick actions">
-          <Link href="/parent/money/add"><Icon name="plus" />Add spending</Link>
-          <Link href="/parent/money#uploads"><Icon name="upload" />Upload receipt</Link>
-          {uaeFeatures() && <Link href="/parent/money/compare"><Icon name="tag" />Compare prices</Link>}
-          <Link href="/parent/ask"><Icon name="ask" />Chat</Link>
-        </nav>
       </section>
 
       {!noBalance && (cashflow?.untilNextIncome?.payPending?.length ?? 0) > 0 && (
         <PayArrived pending={cashflow!.untilNextIncome.payPending!} accounts={spendable} onChanged={reloadMoney} />
-      )}
-      {!noBalance && !freshPlan && cashflow?.untilNextIncome && (
-        <BeforePay dues={cashflow.untilNextIncome.dues ?? []} free={cashflow.untilNextIncome.free}
-          payday={monthly.payday} typedBeforePay={cashflow.untilNextIncome.typedBeforePay ?? null}
-          accounts={spendable} onChanged={reloadMoney} />
-      )}
-
-      <FeedbackBanner memberId={me.memberId} demo={me.demo} />
-
-      {!me.demo && (
-        <StartHere
-          familyId={me.familyId}
-          hasBalance={accountsLive && !noBalance}
-          hasSpending={(budgetMonth?.spent.minor ?? 0) > 0}
-          kids={members.filter((m) => m.role === "CHILD").map((m) => m.displayName)}
-        />
       )}
 
       <section>
@@ -272,16 +246,34 @@ export default function TodayPage() {
         )}
       </section>
 
+      {!noBalance && !freshPlan && cashflow?.untilNextIncome && (
+        <BeforePay dues={cashflow.untilNextIncome.dues ?? []} free={cashflow.untilNextIncome.free}
+          payday={monthly.payday} typedBeforePay={cashflow.untilNextIncome.typedBeforePay ?? null}
+          accounts={spendable} onChanged={reloadMoney} />
+      )}
+      <p className="muted" style={{ margin: 0 }}><Link href="/parent/bills" className="link">All bills and pay day ›</Link></p>
+
+      <FeedbackBanner memberId={me.memberId} demo={me.demo} />
+
+      {!me.demo && (
+        <StartHere
+          familyId={me.familyId}
+          hasBalance={accountsLive && !noBalance}
+          hasSpending={(budgetMonth?.spent.minor ?? 0) > 0}
+          kids={members.filter((m) => m.role === "CHILD").map((m) => m.displayName)}
+        />
+      )}
+
       <MoneyCheck compact />
 
-      <section className="card" style={{ display: "grid", gap: 6 }}>
+      {(!beforePayShown || (week && (week.headline || week.slowDown.length > 0))) && <section className="card" style={{ display: "grid", gap: 6 }}>
         <div className="row" style={{ padding: 0 }}>
-          <span className="card-title">Coming up</span>
+          <span className="card-title">{beforePayShown ? "This week" : "Coming up"}</span>
           {week && <span className="muted">{week.label}</span>}
         </div>
         {week && !noBalance && <p style={{ fontSize: 15 }}>{week.headline}</p>}
         <div className="rows">
-          {bills.slice(0, 3).map((b) => (
+          {!beforePayShown && bills.slice(0, 3).map((b) => (
             <div className="row" key={b.name + b.due}>
               <span>{b.name}<span className="muted" style={{ display: "block" }}>{b.due}</span></span>
               <span style={{ textAlign: "right" }}>
@@ -304,8 +296,8 @@ export default function TodayPage() {
             </div>
           </>
         )}
-        <Link href="/parent/money#bills" className="link">All bills</Link>
-      </section>
+        {!beforePayShown && <Link href="/parent/bills" className="link">All bills</Link>}
+      </section>}
 
       {idea && (
         <section className="card idea" aria-live="polite">

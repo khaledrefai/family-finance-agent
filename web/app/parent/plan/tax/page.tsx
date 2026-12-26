@@ -45,7 +45,7 @@ export default function TaxPotPage() {
 
   return (
     <div className="stack">
-      <Back href="/parent/plan" label="Plan" />
+      <Back href="/parent/bills" label="Bills" />
       <Masthead title="Tax pot" sub="For pay that tax isn't taken out of, kept aside until it's due" />
 
       <section className="card" style={{ display: "grid", gap: 8 }}>
