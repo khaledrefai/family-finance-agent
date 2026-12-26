@@ -843,6 +843,12 @@ class CoreClient:
     def accounts(self) -> list[Account]:
         return [Account.model_validate(a) for a in self._get("/api/accounts")]
 
+    def cash_box(self) -> Account:
+        """The family's cash box, made empty by the core if there is none yet (so cash can be moved into it)."""
+        resp = self._http.post("/api/accounts/cash")
+        _raise_for_core(resp)
+        return Account.model_validate(resp.json())
+
     def pay(self, payment: NewPayment) -> Payment:
         resp = self._http.post("/api/payments", json=payment.model_dump(exclude_none=True, mode="json"))
         _raise_for_core(resp)

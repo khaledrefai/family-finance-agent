@@ -101,7 +101,7 @@ public class AccountService {
         if (in.last4() != null && !in.last4().matches("[0-9]{4}")) {
             throw new ApiException(HttpStatus.BAD_REQUEST, "Only the last 4 digits, please");
         }
-        Money balance = in.balance() == null || in.balance().isBlank() || in.balance().trim().equals("0")
+        Money balance = in.balance() == null || in.balance().isBlank() || in.balance().trim().matches("0+(\\.0+)?")
                 ? Money.zero(cur) : Amounts.parse(in.balance(), cur, card ? "amount owed" : "balance");
         Money limit = card ? Amounts.parse(in.limit(), cur, "card limit") : null;
         if (card && (in.statementDay() == null || in.dueDay() == null
@@ -124,6 +124,19 @@ public class AccountService {
                 .update();
         Snapshot s = facts.load(me.familyId());
         return view(s, account(s, id));
+    }
+
+    /**
+     * The family's cash box ("Cash at home"), made with nothing in it when there is none yet, so money can always be
+     * moved into cash: a family set up with no cash on hand has no cash box.
+     */
+    @Transactional
+    public AccountView cashBox(CurrentMember me) {
+        requireParent(me);
+        Snapshot s = facts.load(me.familyId());
+        return s.accounts().stream().filter(a -> "CASH".equals(a.kind())).findFirst().map(a -> view(s, a))
+                .orElseGet(() -> create(me, new NewAccount("CASH", "Cash at home", null, null, "0", null, false, null,
+                        null, null)));
     }
 
     /** A parent types today's balance (or what is owed on a card). */

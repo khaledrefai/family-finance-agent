@@ -17,6 +17,7 @@ const CATEGORY: Record<string, string> = {
   Restaurant: "EATING_OUT", Hotel: "HOTEL", Transport: "TRANSPORT", Groceries: "GROCERIES", Shopping: "SHOPPING", Other: "OTHER",
 };
 const AMOUNT = /^\d+(\.\d{1,2})?$/;
+const NEW_CASH = "new-cash"; // "Cash at home" for a family that has no cash box yet
 
 export default function AddSpendingPage() {
   const { me } = useSession("PARENT");
@@ -42,18 +43,22 @@ export default function AddSpendingPage() {
   useEffect(() => {
     if (new URLSearchParams(window.location.search).get("move") === "1") setMoving(true);
   }, []);
-  // A move starts from the bank into cash at home, the most common one
+  // A move starts from the bank into cash at home, the most common one. A family with no cash box yet still sees
+  // "Cash at home" to move into: it is made (empty) when the move is saved.
   const movable = accounts.filter((a) => a.kind !== "CREDIT_CARD");
+  const hasCash = accounts.some((a) => a.kind === "CASH");
+  const targets = hasCash || !live ? accounts : [...accounts, { id: NEW_CASH, label: "Cash at home", last4: undefined }];
   useEffect(() => {
     if (!live) return;
     if (!movable.some((a) => a.id === moveFrom)) setMoveFrom((movable.find((a) => a.kind === "BANK" && !a.savings) ?? movable.find((a) => a.kind === "BANK") ?? movable[0])?.id ?? "");
   }, [live, movable, moveFrom]);
   useEffect(() => {
     if (!live) return;
-    if (!moveTo || moveTo === moveFrom || !accounts.some((a) => a.id === moveTo)) {
-      setMoveTo((accounts.find((a) => a.kind === "CASH" && a.id !== moveFrom) ?? accounts.find((a) => a.id !== moveFrom))?.id ?? "");
+    if (!moveTo || moveTo === moveFrom || (moveTo !== NEW_CASH && !accounts.some((a) => a.id === moveTo))) {
+      const cash = accounts.find((a) => a.kind === "CASH" && a.id !== moveFrom);
+      setMoveTo(cash?.id ?? (!hasCash ? NEW_CASH : accounts.find((a) => a.id !== moveFrom)?.id ?? ""));
     }
-  }, [live, accounts, moveFrom, moveTo]);
+  }, [live, accounts, moveFrom, moveTo, hasCash]);
 
   // Start on the first card once the family's own accounts load
   useEffect(() => {
@@ -86,11 +91,13 @@ export default function AddSpendingPage() {
     setError(null);
     setWarning(null);
     const from = accounts.find((a) => a.id === moveFrom)?.label ?? "";
-    const to = accounts.find((a) => a.id === moveTo)?.label ?? "";
+    const to = targets.find((a) => a.id === moveTo)?.label ?? "";
     const toCard = accounts.find((a) => a.id === moveTo)?.kind === "CREDIT_CARD";
     if (live) {
       try {
-        const moved = await core.pay({ amount: amount.trim(), paidFromAccountId: moveFrom, transferToAccountId: moveTo, occurredOn: date || undefined });
+        const target = moveTo === NEW_CASH ? (await core.cashBox()).id : moveTo;
+        const moved = await core.pay({ amount: amount.trim(), paidFromAccountId: moveFrom, transferToAccountId: target, occurredOn: date || undefined });
+        if (moveTo === NEW_CASH) setMoveTo(target);
         setAdded(`Moved ${moved.amount.text} from ${from} to ${to}. It's your own money moving, so it isn't spending${toCard ? ", and the card's bill is that much smaller" : ""}.`);
         setWarning(moved.warning);
       } catch (err) {
@@ -171,21 +178,21 @@ export default function AddSpendingPage() {
           Amount in {cur()}
           <input inputMode="decimal" placeholder="500" value={amount} onChange={(e) => setAmount(e.target.value)} required />
         </label>
-        {noAccounts || movable.length === 0 || accounts.length < 2 ? (
+        {noAccounts || movable.length === 0 || targets.length < 2 ? (
           <p className="muted" style={{ margin: 0 }}>
             You need two places first, like a bank account and cash. <Link href="/parent/money/accounts" className="link">Add them in Accounts</Link>.
           </p>
         ) : (
           <>
             <AccountPicker label="From" value={moveFrom} onChange={setMoveFrom} accounts={movable} />
-            <AccountPicker label="To" value={moveTo} onChange={setMoveTo} accounts={accounts.filter((a) => a.id !== moveFrom)} />
+            <AccountPicker label="To" value={moveTo} onChange={setMoveTo} accounts={targets.filter((a) => a.id !== moveFrom)} />
           </>
         )}
         <label>
           Date
           <input type="date" value={date} onChange={(e) => setDate(e.target.value)} />
         </label>
-        <button type="submit" disabled={noAccounts || accounts.length < 2 || !moveFrom || !moveTo}>Move it</button>
+        <button type="submit" disabled={noAccounts || targets.length < 2 || !moveFrom || !moveTo}>Move it</button>
         {error && <p className="error" role="alert">{error}</p>}
         {added && <p className="muted" role="status">{added}</p>}
         {warning && <p className="warn-line" role="alert"><Icon name="warn" size={16} /><span>{warning}</span></p>}

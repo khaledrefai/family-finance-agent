@@ -144,4 +144,28 @@ class MoneyBoxesIntegrationTest extends PostgresIntegrationTest {
             jdbc.update("UPDATE money_account SET balance_minor = 65000 WHERE id = ?::uuid", CASH);
         }
     }
+
+    @Test
+    void a_family_with_no_cash_box_gets_one_to_move_money_into() throws Exception {
+        String sara = login("sara");
+        // The demo family has one: it is returned, not made again
+        JsonNode cash = read(postJson("/api/accounts/cash", sara, "").andExpect(status().isOk()));
+        assertThat(cash.get("id").asText()).isEqualTo(CASH);
+        jdbc.update("UPDATE money_account SET status = 'ARCHIVED' WHERE id = ?::uuid", CASH);
+        String made = null;
+        try {
+            JsonNode fresh = read(postJson("/api/accounts/cash", sara, "").andExpect(status().isOk()));
+            made = fresh.get("id").asText();
+            assertThat(made).isNotEqualTo(CASH);
+            assertThat(fresh.get("kind").asText()).isEqualTo("CASH");
+            assertThat(fresh.get("balance").get("minor").asLong()).isZero();
+            assertThat(read(postJson("/api/accounts/cash", sara, "")).get("id").asText()).isEqualTo(made);
+            mvc.perform(post("/api/accounts/cash").header("Authorization", login("layla"))).andExpect(status().isForbidden());
+        } finally {
+            if (made != null) {
+                jdbc.update("DELETE FROM money_account WHERE id = ?::uuid", made);
+            }
+            jdbc.update("UPDATE money_account SET status = 'ACTIVE' WHERE id = ?::uuid", CASH);
+        }
+    }
 }
