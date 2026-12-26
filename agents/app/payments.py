@@ -391,14 +391,24 @@ def record(core: CoreClient, me: Me, message: str, today: date) -> Recorded:
 
 
 def _budget_lines(core: CoreClient, categories: set[str]) -> list[str]:
-    """This month's budget line for each kind of thing just paid, as the core worked it out."""
+    """Which budget each kind of thing just paid comes out of, and what is left in it, as the core worked it out.
+    A kind no monthly budget covers says so, so the parent knows where it went."""
     try:
         budgets = core.budgets()
     except CoreError:
         return []
     out = []
-    for line in budgets.lines:
-        if line.category in categories:
-            state = {"OVER": " That is over the budget.", "HEADING_OVER": " At this pace it will go over."}
-            out.append(f"{line.label} this month: {line.spent.text} of {line.limit.text}.{state.get(line.state, '')}")
+    for category in sorted(categories):
+        line = next((b for b in budgets.lines if b.category == category), None)
+        if line is None:
+            out.append(f"No monthly budget counts {_LABELS.get(category, category.title()).lower()}. "
+                       "Tap Change it below to put it in one.")
+        elif line.state == "OVER":
+            over = f"now {line.over.text} over its {line.limit.text}" if line.over else "now over its budget"
+            out.append(f"It comes out of the {line.label} budget, {over}.")
+        else:
+            pace = " At this pace it will go over." if line.state == "HEADING_OVER" else ""
+            left = (f"{line.left.text} left of {line.limit.text}" if line.left
+                    else f"{line.spent.text} spent of {line.limit.text}")
+            out.append(f"It comes out of the {line.label} budget: {left} this month.{pace}")
     return out

@@ -1,42 +1,32 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useState } from "react";
+import { useEffect } from "react";
 import { aed } from "@/lib/api";
-import { advice, BudgetMonth, day, useAccounts, useLive } from "@/lib/live";
-import { Statement, statementApi } from "@/lib/statement";
+import { advice, BudgetMonth, useAccounts, useLive } from "@/lib/live";
 import { Icon, Loading } from "../../ui";
 import { useSession } from "../../use-session";
 import { MoneyHeader } from "./money-tabs";
-import { Line } from "./statement/lines";
 import { Uploads } from "./uploads";
 
-// Money overview answers two questions: where is the money now, and where did it go. In this order: each bank, card
-// and cash box with its balance (and Move money), the last payments in and out (tap one to fix it), this month's
-// budgets, then receipts and statements to upload. Every amount is the core's: GET /api/accounts, /api/statement,
-// /api/budgets. The month's plan, with its chart, is under Money > Month.
-const RECENT = 6;
+// Money overview answers: where is the money now? In this order: each bank, card and cash box with its balance (and
+// Move money), a link to Spending for where it went, this month's budgets, then receipts and statements to upload.
+// Every amount is the core's: GET /api/accounts, /api/budgets. The month's plan, with its chart, is under Money > Month.
 
 export default function MoneyPage() {
   const { me } = useSession("PARENT");
   const { accounts, live } = useAccounts(!!me);
   const { data: budgets } = useLive<BudgetMonth | null>(() => advice.budgets(), null, !!me);
-  const [statement, setStatement] = useState<Statement | null>(null);
-
-  useEffect(() => {
-    if (me) statementApi.get(null, null).then(setStatement).catch(() => {});
-  }, [me]);
   // The page renders after the session loads, so the browser can't jump to #uploads on its own.
   useEffect(() => {
     if (me && window.location.hash) setTimeout(() => document.getElementById(window.location.hash.slice(1))?.scrollIntoView(), 300);
   }, [me]);
 
   if (!me) return <Loading />;
-  const recent = statement?.lines.filter((l) => l.flow !== "BALANCE").slice(0, RECENT) ?? [];
 
   return (
     <div className="stack">
-      <MoneyHeader sub="Where the money is, and where it went" />
+      <MoneyHeader sub="Where the money is, and the budgets" />
 
       <section className="card" aria-label="Where the money is" style={{ display: "grid", gap: 4 }}>
         <div className="row" style={{ padding: 0 }}>
@@ -67,23 +57,13 @@ export default function MoneyPage() {
         <Link href="/parent/money/accounts" className="link">Change a balance or add an account</Link>
       </section>
 
-      <section className="card" aria-label="Where it went" style={{ display: "grid", gap: 4 }}>
-        <div className="row" style={{ padding: 0 }}>
-          <span className="card-title">Where it went</span>
-          {statement && <span className="muted" style={{ fontSize: 13 }}>{statement.monthLabel} · all accounts</span>}
-        </div>
-        {statement && recent.length === 0 && <p className="muted" style={{ margin: 0 }}>Nothing saved yet this month.</p>}
-        <div className="rows">
-          {recent.map((l) => (
-            <div key={l.key} style={{ display: "grid", gridTemplateColumns: "52px 1fr", gap: 8, alignItems: "start" }}>
-              <span className="muted" style={{ fontSize: 13, paddingTop: 10 }}>{day(l.on).replace(/^\w+ /, "")}</span>
-              <Line l={l} one={false} />
-            </div>
-          ))}
-        </div>
-        <p className="muted" style={{ margin: 0, fontSize: 13 }}>Tap a payment to fix it.</p>
-        <Link href="/parent/money/statement" className="link">See the full statement ›</Link>
-      </section>
+      <Link href="/parent/bills" className="card" style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 12, color: "inherit", textDecoration: "none" }}>
+        <span>
+          <span className="card-title" style={{ display: "block" }}>Where it went</span>
+          <span className="muted">This month&apos;s payments and what is still to pay are in Spending</span>
+        </span>
+        <span aria-hidden="true">›</span>
+      </Link>
 
       {budgets && budgets.lines.length > 0 && (
         <section aria-label="Budgets this month" style={{ display: "grid", gap: 8 }}>

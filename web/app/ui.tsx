@@ -113,15 +113,15 @@ export function Icon({ name, size = 22 }: { name: keyof typeof ICONS; size?: num
 }
 
 // `also` lists other pages that light the tab up. The tab whose path matches longest wins, so Income and bills
-// (under /parent/plan) lights Bills, not Plan.
+// (under /parent/plan) lights Spending, not Plan.
 type Tab = { href: string; label: string; icon: keyof typeof ICONS; also?: string[] };
 
-// Parent tabs are named after jobs: what needs me (Today), where the money is and went (Money), what is due (Bills),
+// Parent tabs are named after jobs: what needs me (Today), where the money is (Money), what went out and what is still to pay (Spending),
 // the months ahead (Plan) and the people and settings (Family). Chat is a button at the top of every parent screen.
 const PARENT_TABS: Tab[] = [
   { href: "/parent", label: "Today", icon: "today", also: ["/parent/why", "/parent/summary", "/parent/alerts", "/parent/agents"] },
   { href: "/parent/money", label: "Money", icon: "money" },
-  { href: "/parent/bills", label: "Bills", icon: "receipt", also: ["/parent/plan/income-bills", "/parent/plan/tax"] },
+  { href: "/parent/bills", label: "Spending", icon: "receipt", also: ["/parent/plan/income-bills", "/parent/plan/tax"] },
   { href: "/parent/plan", label: "Plan", icon: "plan" },
   { href: "/parent/family", label: "Family", icon: "family", also: ["/parent/plan/start-over", "/parent/feedback"] },
 ];

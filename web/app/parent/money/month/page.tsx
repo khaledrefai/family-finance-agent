@@ -8,7 +8,7 @@ import { useSession } from "../../../use-session";
 import { MoneyHeader } from "../money-tabs";
 
 // The month's plan: where each month's money goes (every line one tap away), the next 12 months and family wealth.
-// All from the core: the plan from GET /api/plan/cashflow, wealth from GET /api/wealth. Bills are in the Bills tab.
+// All from the core: the plan from GET /api/plan/cashflow, wealth from GET /api/wealth. Bills are in the Spending tab.
 export default function MoneyMonthPage() {
   const { me } = useSession("PARENT");
   const { monthly, cashflow, live } = useMoney(!!me);

@@ -5,7 +5,7 @@ import { usePathname } from "next/navigation";
 import { Masthead } from "../../ui";
 
 // Header and the sections of the Money tab: where the money is and where it went (Overview), every line in and out
-// (Statement), budgets, each account, and the month's plan (Month). Adding spending is on the + button, bills on the Bills tab.
+// (Statement), budgets, each account, and the month's plan (Month). Adding spending is on the + button, bills on the Spending tab.
 const SECTIONS = [
   { href: "/parent/money", label: "Overview" },
   { href: "/parent/money/statement", label: "Statement" },
