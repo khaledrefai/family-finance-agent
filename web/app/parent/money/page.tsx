@@ -1,106 +1,109 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect } from "react";
-import { aed, cur, uaeFeatures } from "@/lib/api";
-import { useMoney, useWealth } from "@/lib/live";
-import { Icon, Loading, MonthColumns, SampleNote, TRUST, Waterfall } from "../../ui";
+import { useEffect, useState } from "react";
+import { aed } from "@/lib/api";
+import { advice, BudgetMonth, day, useAccounts, useLive } from "@/lib/live";
+import { Statement, statementApi } from "@/lib/statement";
+import { Icon, Loading } from "../../ui";
 import { useSession } from "../../use-session";
 import { MoneyHeader } from "./money-tabs";
+import { Line } from "./statement/lines";
 import { Uploads } from "./uploads";
 
-// Money overview: where each month's money goes (every line one tap away), bills coming up, the next 12 months,
-// family wealth, receipts and statements, and anything odd found in the family's payments. All from the core: the plan
-// from GET /api/plan/cashflow, wealth from GET /api/wealth, uploads and findings from /api/documents and /api/findings.
+// Money overview answers two questions: where is the money now, and where did it go. In this order: each bank, card
+// and cash box with its balance (and Move money), the last payments in and out (tap one to fix it), this month's
+// budgets, then receipts and statements to upload. Every amount is the core's: GET /api/accounts, /api/statement,
+// /api/budgets. The month's plan, with its chart, is under Money > Month.
+const RECENT = 6;
+
 export default function MoneyPage() {
   const { me } = useSession("PARENT");
-  const { monthly, cashflow, bills, live } = useMoney(!!me);
-  const { wealth } = useWealth(!!me);
-  // The page renders after the session loads, so the browser can't jump to #bills or #uploads on its own.
+  const { accounts, live } = useAccounts(!!me);
+  const { data: budgets } = useLive<BudgetMonth | null>(() => advice.budgets(), null, !!me);
+  const [statement, setStatement] = useState<Statement | null>(null);
+
   useEffect(() => {
-    if (me && window.location.hash) document.getElementById(window.location.hash.slice(1))?.scrollIntoView();
+    if (me) statementApi.get(null, null).then(setStatement).catch(() => {});
   }, [me]);
+  // The page renders after the session loads, so the browser can't jump to #uploads on its own.
+  useEffect(() => {
+    if (me && window.location.hash) setTimeout(() => document.getElementById(window.location.hash.slice(1))?.scrollIntoView(), 300);
+  }, [me]);
+
   if (!me) return <Loading />;
-  const tight = cashflow.months.filter((c) => c.tight).map((c) => `${aed(c.freeMinor)} in ${c.m}`);
+  const recent = statement?.lines.filter((l) => l.flow !== "BALANCE").slice(0, RECENT) ?? [];
 
   return (
     <div className="stack">
-      <MoneyHeader sub={`${monthly.month} · from your confirmed income and commitments`} />
+      <MoneyHeader sub="Where the money is, and where it went" />
 
-      {uaeFeatures() && <Link href="/parent/money/compare" className="card compare-entry">
-        <Icon name="tag" size={24} />
-        <span>
-          <b>Buying something big?</b>
-          <span className="muted" style={{ display: "block" }}>Compare the shops&apos; prices, see if it fits this month, then log it.</span>
-        </span>
-      </Link>}
-
-      <section className="card" style={{ display: "grid", gap: 10 }}>
-        <div>
-          <p className="card-title">Where each month&apos;s money goes</p>
-          <p className="muted">From {aed(monthly.incomeMinor)} coming in to {aed(monthly.spareMinor)} spare</p>
+      <section className="card" aria-label="Where the money is" style={{ display: "grid", gap: 4 }}>
+        <div className="row" style={{ padding: 0 }}>
+          <span className="card-title">Where the money is</span>
+          <Link href="/parent/money/add?move=1" className="btn quiet" style={{ minHeight: 40, padding: "0 12px", fontSize: 14 }}>
+            <Icon name="move" size={16} />Move money
+          </Link>
         </div>
-        <Waterfall
-          steps={monthly.steps}
-          label={`Income ${aed(monthly.incomeMinor)}, minus commitments ${aed(monthly.commitmentsMinor)} and everyday spending ${aed(monthly.everydayMinor)}, leaves free cash ${aed(monthly.freeMinor)}. Saving takes ${aed(monthly.savingMinor)}, leaving ${aed(monthly.spareMinor)} spare.`}
-        />
-        <details className="more">
-          <summary>Show every line</summary>
-          <div className="row"><span>Income to plan on</span><b>{aed(monthly.incomeMinor)}</b></div>
-          {monthly.income.map((l) => (
-            <div className="row sub" key={l.label}><span>{l.label}</span><span className="num">{aed(l.amountMinor)}</span></div>
+        {accounts.length === 0 && (
+          <p className="muted" style={{ margin: 0 }}>No accounts yet. <Link href="/parent/money/accounts" className="link">Add your bank, cards and cash</Link></p>
+        )}
+        <div className="rows">
+          {accounts.map((a) => (
+            <Link key={a.id} href={live ? `/parent/money/statement?account=${encodeURIComponent(a.id)}` : "/parent/money/accounts"}
+              className="row" style={{ color: "inherit", textDecoration: "none", padding: "10px 0" }}>
+              <span>
+                {a.label}{a.last4 ? ` ···${a.last4}` : ""}
+                <span className="muted" style={{ display: "block", fontSize: 13 }}>
+                  {a.kind === "CREDIT_CARD" ? (a.bill ? `Card · bill due ${a.bill.due}` : "Card") : `As of ${a.asOf}`}
+                </span>
+              </span>
+              <b className="num" style={{ whiteSpace: "nowrap" }}>
+                {a.kind === "CREDIT_CARD" ? `owes ${aed(Math.abs(a.balanceMinor))}` : aed(a.balanceMinor)}
+              </b>
+            </Link>
           ))}
-          <div className="row"><span>Commitments and reserves</span><b>{aed(-monthly.commitmentsMinor)}</b></div>
-          {monthly.commitments.map((l) => (
-            <div className="row sub" key={l.label}><span>{l.label}</span><span className="num">{aed(l.amountMinor)}</span></div>
-          ))}
-          <div className="row"><span>Everyday budgets</span><b>{aed(-monthly.everydayMinor)}</b></div>
-          <div className="row total"><span>Free cash</span><b>{aed(monthly.freeMinor)}</b></div>
-        </details>
-        <p className="trust">All amounts in {cur()}. {TRUST}</p>
-        <Link href="/parent/plan/buckets" className="link">See the same money as buckets</Link>
+        </div>
+        <Link href="/parent/money/accounts" className="link">Change a balance or add an account</Link>
       </section>
 
-      <section className="card" id="bills" style={{ scrollMarginTop: 16 }}>
-        <p className="card-title" style={{ marginBottom: 2 }}>Bills coming up</p>
+      <section className="card" aria-label="Where it went" style={{ display: "grid", gap: 4 }}>
+        <div className="row" style={{ padding: 0 }}>
+          <span className="card-title">Where it went</span>
+          {statement && <span className="muted" style={{ fontSize: 13 }}>{statement.monthLabel} · all accounts</span>}
+        </div>
+        {statement && recent.length === 0 && <p className="muted" style={{ margin: 0 }}>Nothing saved yet this month.</p>}
         <div className="rows">
-          {bills.map((b) => (
-            <div className="row" key={b.name + b.due} style={{ padding: "10px 0" }}>
-              <span>{b.name}<span className="muted" style={{ display: "block" }}>{b.due}</span></span>
-              <span style={{ textAlign: "right" }}>
-                <b>{aed(b.amountMinor, { cents: b.amountMinor % 100 !== 0 })}</b>
-                <span className={`muted${b.state === "short" ? " over" : ""}`} style={{ display: "block" }}>{b.state === "short" ? "Short" : "Reserved"}</span>
-              </span>
+          {recent.map((l) => (
+            <div key={l.key} style={{ display: "grid", gridTemplateColumns: "52px 1fr", gap: 8, alignItems: "start" }}>
+              <span className="muted" style={{ fontSize: 13, paddingTop: 10 }}>{day(l.on).replace(/^\w+ /, "")}</span>
+              <Line l={l} one={false} />
             </div>
           ))}
         </div>
+        <p className="muted" style={{ margin: 0, fontSize: 13 }}>Tap a payment to fix it.</p>
+        <Link href="/parent/money/statement" className="link">See the full statement ›</Link>
       </section>
 
-      <section className="card">
-        <div className="row" style={{ padding: 0 }}>
-          <span className="card-title">Next 12 months</span>
-          <span className="muted">Free cash each month</span>
-        </div>
-        <div style={{ marginTop: 12 }}>
-          <MonthColumns
-            months={cashflow.months.map((c) => ({ m: c.m, share: c.share, amountMinor: c.freeMinor, tone: c.tight ? "tight" : undefined }))}
-            label={`Free cash each month for the next 12 months${tight.length ? `, lower in tight months: ${tight.join(", ")}` : ""}`}
-          />
-        </div>
-        <p className="muted" style={{ marginTop: 10 }}>{cashflow.note}</p>
-      </section>
-
-      <Link href="/parent/money/wealth" className="card" style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 12 }}>
-        <span>
-          <span className="card-title" style={{ display: "block" }}>Family wealth</span>
-          <span className="num" style={{ fontSize: 22 }}>{aed(wealth.totalMinor)}</span>
-          <span className="est" style={{ display: "block" }}>Bank, cash and gold, minus cards and loans. Estimated, {wealth.asOf}</span>
-        </span>
-        <span aria-hidden="true">›</span>
-      </Link>
+      {budgets && budgets.lines.length > 0 && (
+        <section aria-label="Budgets this month" style={{ display: "grid", gap: 8 }}>
+          <div className="row" style={{ padding: 0 }}>
+            <h2 className="first" style={{ margin: 0 }}>Budgets this month</h2>
+            <Link href="/parent/money/budgets" className="link">All budgets</Link>
+          </div>
+          <div className="budget-chips">
+            {budgets.lines.map((b) => (
+              <Link key={b.category} href={`/parent/money/budgets/spending?c=${b.category}`}
+                className={`budget-chip${b.state === "OVER" ? " over" : b.state === "HEADING_OVER" ? " warn" : ""}`}>
+                <span>{b.label}</span>
+                <b>{b.percent}%</b>
+              </Link>
+            ))}
+          </div>
+        </section>
+      )}
 
       <Uploads enabled={!!me} demo={me.demo} />
-      <SampleNote live={live} />
     </div>
   );
 }

@@ -106,13 +106,13 @@ export default function PlanPage() {
       <section className="card" style={{ display: "grid", gap: 6 }}>
         <span className="card-title">Change the plan</span>
         <div className="rows">
-          <Link href="/parent/plan/start-over" className="row calc-link"><span>Start over <span className="muted">· lost track of some money</span></span><span aria-hidden="true">›</span></Link>
           <Link href="/parent/plan/goals" className="row calc-link"><span>Family goals <span className="muted">· amount, date, add or remove</span></span><span aria-hidden="true">›</span></Link>
           <Link href="/parent/money/budgets/change" className="row calc-link"><span>Budgets and pocket money</span><span aria-hidden="true">›</span></Link>
-          <Link href="/parent/plan/income-bills" className="row calc-link"><span>Income and bills</span><span aria-hidden="true">›</span></Link>
-          <Link href="/parent/plan/tax" className="row calc-link"><span>Tax pot <span className="muted">· pay tax isn&apos;t taken out of</span></span><span aria-hidden="true">›</span></Link>
           <Link href="/parent/plan/buckets" className="row calc-link"><span>Money buckets <span className="muted">· the split</span></span><span aria-hidden="true">›</span></Link>
         </div>
+        <p className="muted" style={{ margin: 0, fontSize: 13 }}>
+          Income, bills and the tax pot are in <Link href="/parent/bills" className="link">Bills</Link>. Start over is in <Link href="/parent/family" className="link">Family</Link>.
+        </p>
       </section>
 
       <Link href="/parent/plan/buckets" className="card bucket-link" style={{ display: "grid", gap: 10, color: "inherit", textDecoration: "none" }}>

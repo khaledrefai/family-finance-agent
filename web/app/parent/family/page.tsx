@@ -22,7 +22,7 @@ import { useSession } from "../../use-session";
 const AGE: Record<string, string> = { CHILD_6_9: "6 to 9", PRETEEN_10_12: "10 to 12", TEEN_13_17: "13 to 17" };
 
 export default function FamilyPage() {
-  const { me } = useSession("PARENT");
+  const { me, logout } = useSession("PARENT");
   const [members, setMembers] = useState<MemberView[]>([]);
   const [rules, setRules] = useState<FamilyRule[] | null>(null);
   const [ruleNote, setRuleNote] = useState<string | null>(null);
@@ -69,22 +69,6 @@ export default function FamilyPage() {
   return (
     <div className="stack">
       <Masthead title="Family" sub={`${me.familyName} · ${members.length || "…"} members`} />
-
-      <Link href={me.demo ? "/feedback" : "/parent/feedback"} className="feedback-banner compact" style={{ textDecoration: "none", color: "inherit" }}>
-        <span className="feedback-dot" aria-hidden="true">★</span>
-        <span><b>Tell us what you think</b> · 7 short questions, about two minutes</span>
-        <span className="feedback-go" aria-hidden="true">›</span>
-      </Link>
-
-      <Link href="/parent/family/place" className="card" style={{ display: "flex", justifyContent: "space-between", alignItems: "center", color: "inherit", textDecoration: "none" }}>
-        <span>
-          <b>Country and currency</b>
-          <span className="muted" style={{ display: "block" }}>
-            {COUNTRIES.find((c) => c.code === me.country)?.name ?? me.country} · {me.currency}
-          </span>
-        </span>
-        <span className="link" aria-hidden="true">Change ›</span>
-      </Link>
 
       <section className="card" style={{ paddingTop: 4, paddingBottom: 4 }}>
         <div className="rows">
@@ -197,6 +181,26 @@ export default function FamilyPage() {
 
       <FoodProfiles />
 
+      <h2>Settings</h2>
+      <section className="card" aria-label="Settings" style={{ paddingTop: 4, paddingBottom: 4 }}>
+        <div className="rows">
+          <Link href="/parent/family/place" className="row calc-link">
+            <span>Country and currency
+              <span className="muted" style={{ display: "block" }}>{COUNTRIES.find((c) => c.code === me.country)?.name ?? me.country} · {me.currency}</span>
+            </span>
+            <span aria-hidden="true">›</span>
+          </Link>
+          <Link href="/parent/plan/start-over" className="row calc-link">
+            <span>Start over from real balances<span className="muted" style={{ display: "block" }}>When the app and the bank don&apos;t agree</span></span>
+            <span aria-hidden="true">›</span>
+          </Link>
+          <Link href={me.demo ? "/feedback" : "/parent/feedback"} className="row calc-link">
+            <span>Tell us what you think<span className="muted" style={{ display: "block" }}>7 short questions, about two minutes</span></span>
+            <span aria-hidden="true">›</span>
+          </Link>
+          <button type="button" className="text" style={{ justifySelf: "start", paddingLeft: 0 }} onClick={logout}>Log out</button>
+        </div>
+      </section>
     </div>
   );
 }

@@ -107,7 +107,7 @@ public final class LivePolicy {
                 String link = switch (e.kind()) {
                     case CARD_DUE -> "/parent/money/accounts";
                     case OVERSPEND -> "/parent/money/budgets";
-                    case BILL_DUE -> "/parent/money#bills";
+                    case BILL_DUE -> "/parent/bills";
                     default -> "/parent";
                 };
                 for (Member p : parents) {

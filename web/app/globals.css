@@ -932,3 +932,43 @@ a.feedback-banner:hover { border-color: #b07a00; }
 
 /* A field people never see (spam check on the public feedback page) */
 .hp { position: absolute; left: -10000px; width: 1px; height: 1px; overflow: hidden; }
+
+/* Parent header: Chat button at the top right of every parent screen */
+.chat-btn {
+  display: inline-flex; align-items: center; gap: 6px; flex: none;
+  min-height: 44px; padding: 0 14px; margin-left: 6px; border-radius: 99px;
+  background: var(--wash); color: var(--ink); font-size: 14px; font-weight: 600; text-decoration: none;
+}
+.chat-btn:hover { background: var(--wash-strong); }
+
+/* The round + button above the parent tab bar, and the list of actions it opens */
+.fab {
+  position: fixed; z-index: 15; right: max(16px, calc(50% - 280px + 16px)); bottom: calc(84px + env(safe-area-inset-bottom));
+  width: 60px; height: 60px; min-height: 60px; padding: 0; border-radius: 50%;
+  display: grid; place-items: center; box-shadow: 0 10px 24px -8px rgb(23 32 58 / 0.6);
+}
+main.with-tabs.with-fab { padding-bottom: 170px; }
+.action-list { display: grid; }
+.action-list a, .action-list button.action {
+  display: flex; align-items: center; gap: 14px; padding: 10px 2px; min-height: 64px;
+  border: 0; border-bottom: 1px solid var(--rule-soft); border-radius: 0; background: transparent;
+  color: var(--ink); text-align: left; text-decoration: none; font-weight: 400; width: 100%;
+}
+.action-list a:last-child { border-bottom: 0; }
+.action-list a:hover { background: transparent; }
+.action-list .action-icon { width: 44px; height: 44px; flex: none; border-radius: 12px; background: var(--wash); display: grid; place-items: center; }
+.action-list b { display: block; font-size: 16px; font-weight: 600; }
+.action-list small { display: block; font-size: 13px; color: var(--ink-soft); }
+
+/* Money overview: this month's budgets as small chips, red when over */
+.budget-chips { display: flex; flex-wrap: wrap; gap: 8px; }
+.budget-chip {
+  display: grid; gap: 1px; padding: 8px 12px; min-height: 44px; border-radius: 12px;
+  background: var(--chit); color: var(--ink); text-decoration: none; box-shadow: 0 1px 0 var(--rule);
+}
+.budget-chip span { font-size: 13px; color: var(--ink-soft); }
+.budget-chip b { font-size: 15px; font-weight: 600; }
+.budget-chip.warn { background: var(--waiting-wash); }
+.budget-chip.warn b { color: var(--waiting); }
+.budget-chip.over { background: var(--declined-wash); }
+.budget-chip.over b { color: var(--declined); }
