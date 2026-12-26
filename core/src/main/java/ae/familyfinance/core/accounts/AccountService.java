@@ -11,6 +11,7 @@ import ae.familyfinance.core.plan.BillPayments;
 import ae.familyfinance.core.plan.Cashflow.Line;
 import ae.familyfinance.core.plan.CashflowEngine.Projection;
 import ae.familyfinance.core.plan.MoneyFacts;
+import ae.familyfinance.core.statement.BalanceChecks;
 import ae.familyfinance.core.plan.MoneyFacts.AccountFact;
 import ae.familyfinance.core.plan.MoneyFacts.Snapshot;
 import org.springframework.http.HttpStatus;
@@ -99,11 +100,14 @@ public class AccountService {
     private final JdbcClient db;
     private final BillPayments billPayments;
     private final Clock clock;
+    private final BalanceChecks checks;
 
-    public AccountService(MoneyFacts facts, JdbcClient db, Clock clock, BillPayments billPayments) {
+    public AccountService(MoneyFacts facts, JdbcClient db, Clock clock, BalanceChecks checks,
+                          BillPayments billPayments) {
         this.facts = facts;
         this.db = db;
         this.clock = clock;
+        this.checks = checks;
         this.billPayments = billPayments;
     }
 
@@ -148,6 +152,8 @@ public class AccountService {
                         in.asOf() == null ? LocalDate.now(clock) : in.asOf(), kind.equals("BANK") && in.savings(),
                         limit == null ? null : limit.minor(), card ? in.statementDay() : null, card ? in.dueDay() : null, cur)
                 .update();
+        checks.record(me.familyId(), id, balance.minor(), null, in.asOf() == null ? LocalDate.now(clock) : in.asOf(),
+                me.memberId(), BalanceChecks.How.OPENED);
         Snapshot s = facts.load(me.familyId());
         return view(s, account(s, id));
     }
@@ -177,6 +183,8 @@ public class AccountService {
                 UPDATE money_account SET balance_minor = ?, balance_as_of = ?, balance_typed_at = now()
                 WHERE id = ? AND family_id = ?
                 """).params(balance.minor(), asOf == null ? LocalDate.now(clock) : asOf, id, me.familyId()).update();
+        checks.record(me.familyId(), id, balance.minor(), a.isCard() ? null : a.balanceMinor(),
+                asOf == null ? LocalDate.now(clock) : asOf, me.memberId(), BalanceChecks.How.TYPED);
         Snapshot s = facts.load(me.familyId());
         return view(s, account(s, id));
     }

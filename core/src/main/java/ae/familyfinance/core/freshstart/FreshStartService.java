@@ -1,5 +1,6 @@
 package ae.familyfinance.core.freshstart;
 
+import ae.familyfinance.core.statement.BalanceChecks;
 import ae.familyfinance.core.auth.CurrentMember;
 import ae.familyfinance.core.budgets.BudgetService;
 import ae.familyfinance.core.common.ApiException;
@@ -54,11 +55,13 @@ public class FreshStartService {
     private final JdbcClient db;
     private final MoneyFacts facts;
     private final Clock clock;
+    private final BalanceChecks checks;
 
-    public FreshStartService(JdbcClient db, MoneyFacts facts, Clock clock) {
+    public FreshStartService(JdbcClient db, MoneyFacts facts, Clock clock, BalanceChecks checks) {
         this.db = db;
         this.facts = facts;
         this.clock = clock;
+        this.checks = checks;
     }
 
     /** The fresh plan for these balances, saved nowhere. */
@@ -101,9 +104,12 @@ public class FreshStartService {
         LocalDate today = p.today();
         UUID id = UUID.randomUUID();
 
+        java.util.Map<UUID, Long> app = checks.appBalances(family);
         for (FreshStartEngine.AccountLine a : p.accounts()) {
             db.sql("UPDATE money_account SET balance_minor = ?, balance_as_of = ?, balance_typed_at = now() WHERE id = ? AND family_id = ?")
                     .params(a.now().minor(), today, a.accountId(), family).update();
+            checks.record(family, a.accountId(), a.now().minor(), app.get(a.accountId()), today, me.memberId(),
+                    BalanceChecks.How.START_OVER);
             if (a.unplaced().minor() > 0) {
                 db.sql("""
                         INSERT INTO ledger_transaction (id, family_id, member_id, occurred_on, description, category,

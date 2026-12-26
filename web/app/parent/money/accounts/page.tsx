@@ -139,6 +139,11 @@ export default function AccountsPage() {
                   )}
                 </div>
               )}
+              {live && (
+                <Link href={`/parent/money/statement?account=${a.id}`} className="link" style={{ justifySelf: "start", minHeight: 0 }}>
+                  See its statement
+                </Link>
+              )}
               {live && (editing === a.id ? (
                 <form onSubmit={(e) => saveBalance(e, a.id)} style={{ display: "flex", gap: 8, alignItems: "end" }}>
                   <label style={{ flex: 1 }}>
