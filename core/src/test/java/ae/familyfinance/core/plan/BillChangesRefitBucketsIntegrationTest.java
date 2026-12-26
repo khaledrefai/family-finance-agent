@@ -66,7 +66,7 @@ class BillChangesRefitBucketsIntegrationTest extends PostgresIntegrationTest {
                 {"name":"DEWA","kind":"UTILITY","amount":"700","frequency":"MONTHLY","nextDueOn":"%s"}""".formatted(today.plusDays(10)))
                 .andExpect(status().isCreated());
         postJson("/api/setup/budgets", t, """
-                {"lines":[{"category":"GROCERIES","amount":"2500"}]}""").andExpect(status().isNoContent());
+                {"lines":[{"category":"GROCERIES","amount":"2500"}]}""").andExpect(status().isOk());
         postJson("/api/plan/buckets/confirm", t, "{}").andExpect(status().isOk());
         JsonNode before = buckets(t);
         assertThat(bucket(before, "COMMITMENTS", "amount")).isEqualTo(70_000);
@@ -105,10 +105,10 @@ class BillChangesRefitBucketsIntegrationTest extends PostgresIntegrationTest {
                 {"name":"Pay","kind":"FIXED","amount":"20000","frequency":"MONTHLY","nextOn":"%s"}"""
                 .formatted(LocalDate.now().plusDays(1))).andExpect(status().isCreated());
         postJson("/api/setup/budgets", t, """
-                {"lines":[{"category":"GROCERIES","amount":"2500"}]}""").andExpect(status().isNoContent());
+                {"lines":[{"category":"GROCERIES","amount":"2500"}]}""").andExpect(status().isOk());
         postJson("/api/plan/buckets/confirm", t, "{}").andExpect(status().isOk());
         postJson("/api/setup/budgets", t, """
-                {"lines":[{"category":"GROCERIES","amount":"3500"}]}""").andExpect(status().isNoContent());
+                {"lines":[{"category":"GROCERIES","amount":"3500"}]}""").andExpect(status().isOk());
         assertThat(bucket(buckets(t), "EVERYDAY", "amount")).isEqualTo(350_000);
     }
 }

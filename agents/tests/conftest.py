@@ -80,6 +80,7 @@ class FakeCore:
         self.refuse_titles: set[str] = set()   # titles the core answers 400 to
         self.budgets = load("budgets.json")
         self.payments: list[dict] = []     # payments posted to /api/payments
+        self.payment_warning: str | None = None   # the core's warning when a payment is more than the account has
         self.accounts = [dict(a) for a in ACCOUNTS]
 
     def handler(self, request: httpx.Request) -> httpx.Response:
@@ -105,7 +106,7 @@ class FakeCore:
                 "occurredOn": body.get("occurredOn") or today_in_uae().isoformat(), "description": body["description"],
                 "merchant": body.get("merchant"), "category": body["category"],
                 "amount": {"minor": int(float(amount) * 100), "currency": "AED", "text": f"AED {amount}"},
-                "paidFromAccountId": account["id"], "paidFrom": account["label"]})
+                "paidFromAccountId": account["id"], "paidFrom": account["label"], "warning": self.payment_warning})
         if path == "/api/spend" and request.method == "POST":
             body = json.loads(request.content)
             self.posted.append(body)

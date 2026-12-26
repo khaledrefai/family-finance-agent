@@ -73,7 +73,7 @@ class FirstPlanIntegrationTest extends PostgresIntegrationTest {
                 {"name":"School fees","kind":"SCHOOL_FEES","amount":"10000","frequency":"TERMLY","nextDueOn":"%s"}"""
                 .formatted(today.plusDays(3))).andExpect(status().isCreated());
         postJson("/api/setup/budgets", t, """
-                {"lines":[{"category":"GROCERIES","amount":"2500"}]}""").andExpect(status().isNoContent());
+                {"lines":[{"category":"GROCERIES","amount":"2500"}]}""").andExpect(status().isOk());
 
         JsonNode b = buckets(t);
         // DEWA 700 + rent 60,000 / 12 + school 30,000 / 12 = 700 + 5,000 + 2,500

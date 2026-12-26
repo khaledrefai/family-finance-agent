@@ -43,6 +43,13 @@ export interface StarterPocket {
   reason: string;
 }
 
+// The core's check of saved budgets against income less bills. Too much is refused with a message (nothing saved);
+// groceries and transport alone over it are saved, with fits false and a warning in the message.
+export interface BudgetCheck {
+  income: MoneyView; bills: MoneyView; room: MoneyView; needs: MoneyView; wants: MoneyView; total: MoneyView;
+  over: MoneyView; fits: boolean; blocked: boolean; message: string;
+}
+
 export interface Starter {
   income: MoneyView;
   commitments: MoneyView;
@@ -103,7 +110,7 @@ export const setupApi = {
   // The budgets as they are now, with the app's start as a guide: for changing them after setup
   currentBudgets: () => call<Starter>("/api/setup/budgets/current"),
   saveBudgets: (lines: { category: string; amount: string }[], pocket: { memberId: string; weekly: string }[]) =>
-    post<void>("/api/setup/budgets", { lines, pocket }),
+    post<BudgetCheck>("/api/setup/budgets", { lines, pocket }),
   buffer: () => call<{ target: MoneyView; reason: string }>("/api/setup/buffer"),
   addGoal: (b: { name: string; target: string; targetDate?: string; tier: "SURVIVAL" | "GOOD_LIFE" | "DREAM" }) =>
     post<{ id: string; name: string; target: MoneyView }>("/api/setup/goals", b),

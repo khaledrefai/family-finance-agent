@@ -71,7 +71,7 @@ class ChangeThePlanIntegrationTest extends PostgresIntegrationTest {
         send(post("/api/setup/budgets"), """
                 {"lines":[{"category":"GROCERIES","amount":"2,000"},{"category":"TRANSPORT","amount":"500"},
                           {"category":"EATING_OUT","amount":"600"},{"category":"ENTERTAINMENT","amount":"0"}],
-                 "pocket":[{"memberId":"%s","weekly":"70"}]}""".formatted(kid)).andExpect(status().isNoContent());
+                 "pocket":[{"memberId":"%s","weekly":"70"}]}""".formatted(kid)).andExpect(status().isOk());
         goal = read(send(post("/api/setup/goals"), "{\"name\":\"Emergency buffer\",\"target\":\"30000\",\"tier\":\"SURVIVAL\"}"))
                 .get("id").asText();
         send(post("/api/plan/goals/" + goal + "/pace"), "{\"monthly\":\"1500\"}").andExpect(status().isOk());
@@ -92,7 +92,7 @@ class ChangeThePlanIntegrationTest extends PostgresIntegrationTest {
         send(post("/api/setup/budgets"), """
                 {"lines":[{"category":"GROCERIES","amount":"2,400"},{"category":"TRANSPORT","amount":"500"},
                           {"category":"EATING_OUT","amount":"0"},{"category":"ENTERTAINMENT","amount":"300"}],
-                 "pocket":[{"memberId":"%s","weekly":"80"}]}""".formatted(kid)).andExpect(status().isNoContent());
+                 "pocket":[{"memberId":"%s","weekly":"80"}]}""".formatted(kid)).andExpect(status().isOk());
         JsonNode after = read(send(get("/api/setup/budgets/current"), null));
         assertThat(after.get("lines").get(0).get("amount").get("text").asText()).isEqualTo("AED 2,400");
         assertThat(after.get("lines").get(2).get("amount").get("minor").asLong()).isZero();

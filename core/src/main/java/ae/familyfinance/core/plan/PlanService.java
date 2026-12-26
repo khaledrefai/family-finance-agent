@@ -841,6 +841,15 @@ public class PlanService {
         return new ArrayList<>(byKind.values());
     }
 
+    /** The month's planned income and bills, as the money buckets split them: what budgets must fit inside. */
+    public record BudgetRoom(Money income, Money bills) {
+    }
+
+    public BudgetRoom budgetRoom(Snapshot s) {
+        Needs n = needs(s);
+        return new BudgetRoom(n.income(), n.commitmentsDue());
+    }
+
     Needs needs(Snapshot s) {
         CashflowEngine e = s.engine();
         Cashflow c = e.summary();

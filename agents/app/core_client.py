@@ -586,6 +586,8 @@ class Payment(BaseModel):
     category: str
     amount: MoneyView
     paidFrom: str
+    # The core's plain warning when the payment is more than the account or card had left (still recorded)
+    warning: str | None = None
 
 
 class NewProposal(BaseModel):

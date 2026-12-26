@@ -55,7 +55,7 @@ class BufferIntegrationTest extends PostgresIntegrationTest {
                 {"name":"School fees","kind":"SCHOOL_FEES","amount":"14000","frequency":"TERMLY","nextDueOn":"%s"}""".formatted(soon))
                 .andExpect(status().isCreated());
         postJson("/api/setup/budgets", huda, """
-                {"lines":[{"category":"GROCERIES","amount":"2000"}]}""").andExpect(status().isNoContent());
+                {"lines":[{"category":"GROCERIES","amount":"2000"}]}""").andExpect(status().isOk());
 
         JsonNode buffer = read(mvc.perform(get("/api/setup/buffer").header("Authorization", huda)).andExpect(status().isOk()));
         // A usual month: rent 96,000 / 12 = 8,000, fees 42,000 / 12 = 3,500, groceries 2,000 = 13,500; × 3 = 40,500

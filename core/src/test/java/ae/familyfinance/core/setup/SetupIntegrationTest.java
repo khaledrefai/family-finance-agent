@@ -108,7 +108,7 @@ class SetupIntegrationTest extends PostgresIntegrationTest {
                 {"lines":[{"category":"GROCERIES","amount":"3,000"},{"category":"TRANSPORT","amount":"1000"},
                           {"category":"EATING_OUT","amount":"1200"},{"category":"ENTERTAINMENT","amount":"0"}],
                  "pocket":[{"memberId":"%s","weekly":"75"},{"memberId":"%s","weekly":"50"}]}""".formatted(mariamId, yousefId))
-                .andExpect(status().isNoContent());
+                .andExpect(status().isOk());
         UUID family = jdbc.queryForObject("SELECT family_id FROM member WHERE id = ?", UUID.class, UUID.fromString(mariamId));
         assertThat(jdbc.queryForObject("SELECT count(*) FROM budget WHERE family_id = ?", Integer.class, family)).isEqualTo(5);
         assertThat(jdbc.queryForObject("SELECT bucket FROM budget WHERE family_id = ? AND category = 'EATING_OUT'",

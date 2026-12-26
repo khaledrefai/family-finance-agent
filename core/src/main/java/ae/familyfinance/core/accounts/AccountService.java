@@ -57,7 +57,7 @@ public class AccountService {
 
     public record PaymentView(UUID id, LocalDate occurredOn, String description, String merchant, String category,
                               MoneyView amount, UUID paidFromAccountId, String paidFrom, UUID transferToAccountId,
-                              CardBill cardBill) {
+                              CardBill cardBill, MoneyView leftBefore, String warning) {
     }
 
     /** The card check before a purchase: the bill with the purchase, against what is free on the due date. */
@@ -162,6 +162,10 @@ public class AccountService {
         if (to == null && !CATEGORIES.contains(category)) {
             throw new ApiException(HttpStatus.BAD_REQUEST, "Pick one of: " + String.join(", ", CATEGORIES));
         }
+        // What the account or card had for it before this payment. More than that is still recorded, because it
+        // may already have happened, but the parent is told plainly
+        Money left = leftIn(before, from, date);
+        String warning = left == null ? null : warning(from, left, amount);
         String description = in.description() == null || in.description().isBlank()
                 ? (to != null ? "Card payment, " + to.label() : "Payment") : in.description().trim();
         UUID id = UUID.randomUUID();
@@ -177,7 +181,49 @@ public class AccountService {
         Snapshot s = facts.load(me.familyId());
         CardBill cardBill = to != null ? bill(s, to) : from.isCard() ? bill(s, from, billWith(s, from, date)) : null;
         return new PaymentView(id, date, description, in.merchant(), category, MoneyView.of(amount), from.id(),
-                from.label(), to == null ? null : to.id(), cardBill);
+                from.label(), to == null ? null : to.id(), cardBill, left == null ? null : MoneyView.of(left), warning);
+    }
+
+    /**
+     * What {@code a} can still pay before a new payment: a card's limit less what is owed on it, or an account's (or
+     * cash's) typed balance less the payments from it since that balance's date. Null when it can't be told: a card
+     * with no limit, or a payment dated before the balance was typed (it is already in that balance).
+     */
+    private Money leftIn(Snapshot s, AccountFact a, LocalDate date) {
+        String cur = s.currency();
+        if (a.isCard()) {
+            if (a.limitMinor() == null) {
+                return null;
+            }
+            Bill b = s.bills().get(a.id());
+            return new Money(a.limitMinor(), cur).minus(b == null ? Money.zero(cur) : b.owedNow());
+        }
+        if (a.asOf() == null || date.isBefore(a.asOf())) {
+            return null;
+        }
+        long spent = db.sql("""
+                SELECT COALESCE(SUM(amount_minor), 0) FROM ledger_transaction
+                WHERE family_id = ? AND paid_from_account_id = ? AND direction = 'DEBIT' AND duplicate_of_id IS NULL
+                  AND occurred_on >= ?
+                """).params(s.familyId(), a.id(), a.asOf()).query(Long.class).single();
+        return new Money(a.balanceMinor(), cur).minus(new Money(spent, cur));
+    }
+
+    /** A plain warning when {@code amount} is more than {@code left} on {@code a}; null when it fits. */
+    static String warning(AccountFact a, Money left, Money amount) {
+        if (amount.compareTo(left) <= 0) {
+            return null;
+        }
+        Money zero = Money.zero(amount.currency());
+        Money over = amount.minus(left.max(zero));
+        if (a.isCard()) {
+            return "That's " + MoneyView.of(over).text() + " more than the " + MoneyView.of(left.max(zero)).text()
+                    + " of credit left on " + a.label() + ". It's recorded, but check the card: it may go over its limit.";
+        }
+        String where = "CASH".equals(a.kind()) ? "cash at home" : a.label();
+        return "That's " + MoneyView.of(over).text() + " more than the " + MoneyView.of(left.max(zero)).text()
+                + " the app thinks is in " + where + ". It's recorded. If the money was really there, type the "
+                + ("CASH".equals(a.kind()) ? "cash" : "balance") + " again in Money > Accounts.";
     }
 
     /** Takes back a payment a parent typed in (Money > Add spending, or told in Chat). Only typed-in payments. */
