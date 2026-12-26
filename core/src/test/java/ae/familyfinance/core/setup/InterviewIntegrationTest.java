@@ -43,7 +43,7 @@ class InterviewIntegrationTest extends PostgresIntegrationTest {
                          {"name":"Sami","age":4,"inSchool":false}],
              "home":{"kind":"RENT","rentYearly":"96000","cheques":4},
              "pay":[{"parent":0,"monthly":"22000","payDay":25},{"parent":1,"monthly":"12000","variable":true,"carefulMonth":"9000","payDay":1}],
-             "car":true,"utilitiesMonthly":"800","phoneMonthly":"400"}""";
+             "car":true,"utilitiesMonthly":"800","phoneMonthly":"400","bankNow":"4,200","cashNow":"300","unpaid":["PHONE"]}""";
 
     @Test
     void a_new_family_is_set_up_from_the_interview_in_one_confirm() throws Exception {
@@ -77,6 +77,14 @@ class InterviewIntegrationTest extends PostgresIntegrationTest {
                 .andExpect(jsonPath("$.incomes").value(2))
                 .andExpect(jsonPath("$.commitments").value(4))
                 .andExpect(jsonPath("$.budgets").value(2)); // groceries as changed, and Mariam's pocket money
+
+        // Today's money is saved as typed accounts, and the unpaid phone bill is due now
+        UUID family = UUID.fromString(jdbc.queryForObject("SELECT family_id::text FROM member WHERE id = ?", String.class,
+                UUID.fromString(signup.get("memberId").asText())));
+        assertThat(jdbc.queryForObject("SELECT sum(balance_minor) FROM money_account WHERE family_id = ?", Long.class, family))
+                .isEqualTo(450_000);
+        assertThat(jdbc.queryForObject("SELECT next_due_on FROM commitment WHERE family_id = ? AND name = 'Phone and internet'",
+                java.time.LocalDate.class, family)).isEqualTo(java.time.LocalDate.now(java.time.ZoneId.of("Asia/Dubai")));
 
         // Mariam can log in, and a second confirm is refused
         postJson("/api/auth/login", null, "{\"username\":\"mariami" + tag + "\",\"password\":\"mariam1\"}")

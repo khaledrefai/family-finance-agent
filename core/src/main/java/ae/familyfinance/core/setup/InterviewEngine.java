@@ -52,8 +52,16 @@ public final class InterviewEngine {
     public record Child(String name, Integer age, boolean inSchool, String schoolFeeYearly, Integer terms) {
     }
 
-    /** One parent's pay. {@code parent} is 0 for the parent filling it in, 1 for the other. */
-    public record Pay(Integer parent, String monthly, boolean variable, String carefulMonth, Integer payDay) {
+    /**
+     * One parent's pay. {@code parent} is 0 for the parent filling it in, 1 for the other. {@code arrived}: asked
+     * when this month's pay day is today or has passed; FALSE means it is still on its way (left out: it is in).
+     */
+    public record Pay(Integer parent, String monthly, boolean variable, String carefulMonth, Integer payDay,
+                      Boolean arrived) {
+
+        public Pay(Integer parent, String monthly, boolean variable, String carefulMonth, Integer payDay) {
+            this(parent, monthly, variable, carefulMonth, payDay, null);
+        }
     }
 
     /** RENT (yearly rent in cheques), MORTGAGE (a monthly payment), OWNED or FAMILY (nothing to pay). */
@@ -64,9 +72,29 @@ public final class InterviewEngine {
     public record Extra(String name, CommitmentKind kind, String amount, Frequency frequency) {
     }
 
+    /**
+     * {@code bankNow}, {@code cashNow}: what the family has today, typed by hand, so the first plan starts from real
+     * money. {@code unpaid}: this month's monthly bills not paid yet (CAR_LOAN, HELPER, UTILITIES, PHONE, MORTGAGE);
+     * the rest are taken as paid, so their next payment is next month.
+     */
     public record Answers(List<Parent> parents, List<Child> children, Home home, List<Pay> pay, boolean car,
                           String carLoanMonthly, String helperMonthly, String utilitiesMonthly, String phoneMonthly,
-                          List<Extra> extras, String notes) {
+                          List<Extra> extras, String notes, String bankNow, String cashNow, List<String> unpaid) {
+
+        public Answers(List<Parent> parents, List<Child> children, Home home, List<Pay> pay, boolean car,
+                       String carLoanMonthly, String helperMonthly, String utilitiesMonthly, String phoneMonthly,
+                       List<Extra> extras, String notes) {
+            this(parents, children, home, pay, car, carLoanMonthly, helperMonthly, utilitiesMonthly, phoneMonthly,
+                    extras, notes, null, null, null);
+        }
+
+        boolean isUnpaid(String bill) {
+            return unpaid != null && unpaid.contains(bill);
+        }
+    }
+
+    /** What the family has today, from the interview. */
+    public record MoneyNow(MoneyView bank, MoneyView cash, MoneyView total) {
     }
 
     // ------------------------------------------------------------------ the draft
@@ -97,7 +125,7 @@ public final class InterviewEngine {
      */
     public record Draft(List<Person> people, List<IncomeDraft> incomes, List<BillDraft> bills, MoneyView income,
                         MoneyView billsMonthly, Starter budgets, List<PocketDraft> pocket, Map<String, Level> levels,
-                        Map<String, String> reasons, List<String> notes) {
+                        Map<String, String> reasons, List<String> notes, MoneyNow moneyNow) {
     }
 
     private InterviewEngine() {
@@ -205,7 +233,7 @@ public final class InterviewEngine {
             notes.add("Add at least one parent's take-home pay, so the plan has something to start from");
         }
         return new Draft(people, incomes, bills, MoneyView.of(income), MoneyView.of(billsMonthly), budgets, pocket,
-                Map.copyOf(lv), Map.copyOf(rs), List.copyOf(notes));
+                Map.copyOf(lv), Map.copyOf(rs), List.copyOf(notes), moneyNow(a, currency));
     }
 
     static List<Person> people(Answers a) {
@@ -248,6 +276,19 @@ public final class InterviewEngine {
         return out;
     }
 
+    static MoneyNow moneyNow(Answers a, String cur) {
+        if (a.bankNow() == null && a.cashNow() == null) {
+            return null;
+        }
+        Money bank = typedOrZero(a.bankNow(), cur, "money in the bank today");
+        Money cash = typedOrZero(a.cashNow(), cur, "cash at home");
+        return new MoneyNow(MoneyView.of(bank), MoneyView.of(cash), MoneyView.of(bank.plus(cash)));
+    }
+
+    private static Money typedOrZero(String text, String cur, String what) {
+        return filled(text) ? Amounts.parse(text, cur, what) : Money.zero(cur);
+    }
+
     static List<IncomeDraft> incomes(Answers a, List<Person> people, String cur, LocalDate today) {
         List<IncomeDraft> out = new ArrayList<>();
         for (Pay p : a.pay() == null ? List.<Pay>of() : a.pay()) {
@@ -277,9 +318,16 @@ public final class InterviewEngine {
                 planned = careful;
                 base = careful.toMajor().toPlainString();
             }
+            int day = p.payDay() == null ? 25 : p.payDay();
+            LocalDate next = nextDay(today, day);
+            LocalDate thisMonth = today.withDayOfMonth(Math.min(Math.max(1, day), today.lengthOfMonth()));
+            if (Boolean.FALSE.equals(p.arrived()) && !thisMonth.isAfter(today)) {
+                // This month's pay hasn't reached the account yet: it is on its way today, not next month
+                next = today;
+                note = note + ". This month's pay isn't in yet, so it is counted as on its way";
+            }
             out.add(new IncomeDraft(parent.key(), parent.name(), parent.name() + "'s pay", p.variable() ? "VARIABLE" : "FIXED",
-                    MoneyView.of(amount), MoneyView.of(planned), nextDay(today, p.payDay() == null ? 25 : p.payDay()), base,
-                    note));
+                    MoneyView.of(amount), MoneyView.of(planned), next, base, note));
         }
         return out;
     }
@@ -309,8 +357,9 @@ public final class InterviewEngine {
             }
         } else if (h != null && "MORTGAGE".equals(h.kind()) && filled(h.mortgageMonthly())) {
             Money m = Amounts.parse(h.mortgageMonthly(), cur, "monthly home loan payment");
-            out.add(bill("Home loan", CommitmentKind.LOAN, m, Frequency.MONTHLY, nextDay(today, 1), List.of(), false,
-                    m.times(12), "Paid every month"));
+            boolean due = a.isUnpaid("MORTGAGE");
+            out.add(bill("Home loan", CommitmentKind.LOAN, m, Frequency.MONTHLY, due ? today : nextDay(today, 1), List.of(),
+                    false, m.times(12), due ? "Not paid yet this month, so it is due now" : "Paid every month"));
         }
 
         List<Child> children = a.children() == null ? List.of() : a.children();
@@ -333,11 +382,14 @@ public final class InterviewEngine {
                             + ". The date is the official term start: check it with the school"));
         }
 
-        monthly(out, a.carLoanMonthly(), "Car loan", CommitmentKind.LOAN, cur, today, false, "The car payment each month");
-        monthly(out, a.helperMonthly(), "Helper's salary", CommitmentKind.OTHER, cur, today, false, "Paid every month");
+        monthly(out, a.carLoanMonthly(), "Car loan", CommitmentKind.LOAN, cur, today, false, "The car payment each month",
+                a.isUnpaid("CAR_LOAN"));
+        monthly(out, a.helperMonthly(), "Helper's salary", CommitmentKind.OTHER, cur, today, false, "Paid every month",
+                a.isUnpaid("HELPER"));
         monthly(out, a.utilitiesMonthly(), "DEWA", CommitmentKind.UTILITY, cur, today, true,
-                "Water and electricity: it changes, so it is an estimate");
-        monthly(out, a.phoneMonthly(), "Phone and internet", CommitmentKind.TELECOM, cur, today, false, "Every month");
+                "Water and electricity: it changes, so it is an estimate", a.isUnpaid("UTILITIES"));
+        monthly(out, a.phoneMonthly(), "Phone and internet", CommitmentKind.TELECOM, cur, today, false, "Every month",
+                a.isUnpaid("PHONE"));
 
         for (Extra e : a.extras() == null ? List.<Extra>of() : a.extras()) {
             if (!filled(e.name()) || !filled(e.amount())) {
@@ -364,13 +416,15 @@ public final class InterviewEngine {
         return out;
     }
 
+    /** A monthly bill: paid this month already (next payment next month), or not yet (due now). */
     private static void monthly(List<BillDraft> out, String text, String name, CommitmentKind kind, String cur,
-                                LocalDate today, boolean estimate, String why) {
+                                LocalDate today, boolean estimate, String why, boolean unpaid) {
         if (!filled(text)) {
             return;
         }
         Money m = Amounts.parse(text, cur, name.toLowerCase(java.util.Locale.ROOT));
-        out.add(bill(name, kind, m, Frequency.MONTHLY, nextDay(today, 1), List.of(), estimate, m.times(12), why));
+        out.add(bill(name, kind, m, Frequency.MONTHLY, unpaid ? today : nextDay(today, 1), List.of(), estimate,
+                m.times(12), unpaid ? "Not paid yet this month, so it is due now. " + why : why));
     }
 
     private static BillDraft bill(String name, CommitmentKind kind, Money amount, Frequency f, LocalDate next,

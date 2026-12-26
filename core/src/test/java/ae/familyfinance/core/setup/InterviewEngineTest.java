@@ -123,6 +123,29 @@ class InterviewEngineTest {
     }
 
     @Test
+    void pay_not_in_yet_counts_as_on_its_way_and_unpaid_bills_are_due_now() {
+        LocalDate payDay = LocalDate.of(2026, 12, 26);
+        Answers a = new Answers(List.of(new Parent("Khaled", null)), List.of(), null,
+                List.of(new Pay(0, "30000", false, null, 26, false)), true, "2100", null, "900", "450", null, null,
+                "100", "", List.of("UTILITIES"));
+        Draft d = InterviewEngine.draft(a, "AED", payDay, null, null, false);
+        assertThat(d.incomes().get(0).nextOn()).isEqualTo(payDay);
+        assertThat(d.incomes().get(0).note()).contains("isn't in yet");
+        assertThat(d.bills()).filteredOn(b -> b.name().equals("DEWA")).first()
+                .extracting(BillDraft::nextDueOn).isEqualTo(payDay);
+        assertThat(d.bills()).filteredOn(b -> b.name().equals("Car loan")).first()
+                .extracting(BillDraft::nextDueOn).isEqualTo(LocalDate.of(2027, 1, 1));
+        assertThat(d.moneyNow().total().minor()).isEqualTo(10_000);
+
+        // The pay is in: the next one is next month
+        Answers in = new Answers(a.parents(), List.of(), null, List.of(new Pay(0, "30000", false, null, 26, true)),
+                false, null, null, null, null, null, null, null, null, null);
+        Draft d2 = InterviewEngine.draft(in, "AED", payDay, null, null, false);
+        assertThat(d2.incomes().get(0).nextOn()).isEqualTo(LocalDate.of(2027, 1, 26));
+        assertThat(d2.moneyNow()).isNull();
+    }
+
+    @Test
     void a_childs_age_is_needed() {
         Answers a = new Answers(List.of(new Parent("Huda", null)), List.of(new Child("Mariam", null, false, null, null)),
                 null, List.of(), false, null, null, null, null, null, null);

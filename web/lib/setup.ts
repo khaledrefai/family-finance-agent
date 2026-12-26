@@ -145,7 +145,8 @@ export interface Answers {
   parents: { name: string; email?: string }[];
   children: { name: string; age: number | null; inSchool: boolean; schoolFeeYearly?: string; terms?: number }[];
   home: { kind: "RENT" | "MORTGAGE" | "OWNED" | "FAMILY"; rentYearly?: string; cheques?: number; nextCheque?: string; mortgageMonthly?: string };
-  pay: { parent: number; monthly: string; variable: boolean; carefulMonth?: string; payDay: number }[];
+  // arrived: false when this month's pay day has passed but the money isn't in yet
+  pay: { parent: number; monthly: string; variable: boolean; carefulMonth?: string; payDay: number; arrived?: boolean }[];
   car: boolean;
   carLoanMonthly?: string;
   helperMonthly?: string;
@@ -153,6 +154,11 @@ export interface Answers {
   phoneMonthly?: string;
   extras?: { name: string; kind: string; amount: string; frequency: string }[];
   notes?: string;
+  // Money the family has today, typed by hand, and this month's bills not paid yet (MORTGAGE, CAR_LOAN, HELPER,
+  // UTILITIES, PHONE): those are due now instead of next month
+  bankNow?: string;
+  cashNow?: string;
+  unpaid?: string[];
 }
 
 export interface InterviewDraft {
@@ -168,6 +174,7 @@ export interface InterviewDraft {
     levels: Record<string, Level>;
     reasons: Record<string, string>;
     notes: string[];
+    moneyNow: { bank: MoneyView; cash: MoneyView; total: MoneyView } | null;
   };
   usernames: Record<string, string>;
   byPlanner: boolean;
