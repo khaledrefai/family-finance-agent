@@ -233,6 +233,15 @@ class PayPending(BaseModel):
     amount: MoneyView
 
 
+class DueView(BaseModel):
+    """One payment that comes out of the money in hand before the next pay."""
+    name: str
+    on: date
+    amount: MoneyView
+    note: str | None = None
+    commitmentId: str | None = None
+
+
 class UntilNextIncome(BaseModel):
     nextIncomeOn: date | None = None
     nextIncomeLabel: str | None = None
@@ -240,6 +249,20 @@ class UntilNextIncome(BaseModel):
     why: list[PlanLine]
     payPending: list[PayPending] = []
     freeAfterPay: MoneyView | None = None  # free until the next pay once the pending pay lands
+    dues: list[DueView] = []  # what comes out of the money in hand before the next pay
+    typedBeforePay: str | None = None  # a pay said to be in, but every balance was typed before it
+
+
+def dues_text(u: UntilNextIncome) -> str | None:
+    """The bills before the next pay, and a stale balance, in the core's numbers, or None."""
+    parts = []
+    if u.typedBeforePay:
+        parts.append(f"{u.typedBeforePay} is in, but the bank balance was typed before it came in, so the numbers "
+                     "are low until today's balance is typed.")
+    if u.dues:
+        listed = "; ".join(f"{d.name} {d.on.strftime('%d %b')} {d.amount.text}" for d in u.dues[:6])
+        parts.append(f"Comes out before the next pay: {listed}.")
+    return " ".join(parts) or None
 
 
 def pay_pending_text(u: UntilNextIncome) -> str | None:

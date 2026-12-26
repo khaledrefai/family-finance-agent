@@ -17,7 +17,7 @@ import time
 from dataclasses import dataclass
 
 from .agent_loop import _ms
-from .core_client import CoreClient, CoreError, Me, Member, NewProposal, Role, pay_pending_text
+from .core_client import CoreClient, CoreError, Me, Member, NewProposal, Role, pay_pending_text, dues_text
 from .llm import Llm, LlmResult, llm as default_llm, numbers_ok
 
 MAX_PROPOSALS = 2
@@ -50,6 +50,9 @@ def gather(core: CoreClient) -> list[Fact]:
     pending = pay_pending_text(until)
     if pending:
         add(pending, "MONEY", concern=1)
+    due = dues_text(until)
+    if due:
+        add(due, "MONEY", concern=2 if until.free.minor <= 0 or until.typedBeforePay else 0)
     for u in c.upcoming:
         if u.daysLeft > 14:
             continue

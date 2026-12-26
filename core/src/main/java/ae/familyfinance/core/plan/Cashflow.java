@@ -50,11 +50,24 @@ public record Cashflow(
      * pay day once that pay lands (null when nothing is pending). Approvals and alerts use {@code free}.
      */
     public record UntilNextIncome(LocalDate nextIncomeOn, String nextIncomeLabel, MoneyView free, List<Line> why,
-                                  List<PayPending> payPending, MoneyView freeAfterPay) {
+                                  List<PayPending> payPending, MoneyView freeAfterPay, List<DueView> dues,
+                                  String typedBeforePay) {
+
+        public UntilNextIncome(LocalDate nextIncomeOn, String nextIncomeLabel, MoneyView free, List<Line> why,
+                               List<PayPending> payPending, MoneyView freeAfterPay) {
+            this(nextIncomeOn, nextIncomeLabel, free, why, payPending, freeAfterPay, List.of(), null);
+        }
 
         public UntilNextIncome(LocalDate nextIncomeOn, String nextIncomeLabel, MoneyView free, List<Line> why) {
             this(nextIncomeOn, nextIncomeLabel, free, why, List.of(), null);
         }
+    }
+
+    /**
+     * One payment that comes out of the money in hand before the next pay, so a short month shows which ones.
+     * {@code commitmentId} is set for a regular bill: a parent can mark that one as paid.
+     */
+    public record DueView(String name, LocalDate on, MoneyView amount, String note, java.util.UUID commitmentId) {
     }
 
     /**

@@ -230,18 +230,93 @@ public class PlanService {
      */
     @Transactional
     public Cashflow payArrived(CurrentMember me, UUID incomeId, LocalDate on) {
+        return payArrived(me, incomeId, on, null);
+    }
+
+    /**
+     * {@code accountId}: the current account (or cash) the pay landed in. Then the pay is added to that account's
+     * running balance, like an entry in a cash book, so a balance typed before it came in is still right. Without it
+     * the typed balance is taken to hold the pay already.
+     */
+    @Transactional
+    public Cashflow payArrived(CurrentMember me, UUID incomeId, LocalDate on, UUID accountId) {
         requireParent(me);
-        db.sql("SELECT kind FROM income WHERE id = ? AND family_id = ? AND status = 'ACTIVE'").params(incomeId, me.familyId())
-                .query(String.class).optional()
+        record Inc(String kind, long amount) {
+        }
+        Inc inc = db.sql("SELECT kind, amount_minor FROM income WHERE id = ? AND family_id = ? AND status = 'ACTIVE'")
+                .params(incomeId, me.familyId()).query((rs, n) -> new Inc(rs.getString(1), rs.getLong(2))).optional()
                 .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "Income not found"));
         if (on == null || on.isAfter(LocalDate.now(clock))) {
             throw new ApiException(HttpStatus.BAD_REQUEST, "That pay day hasn't come yet");
         }
+        Long amount = null;
+        if (accountId != null) {
+            requireSpendable(me, accountId);
+            if (IncomeKind.VARIABLE.name().equals(inc.kind())) {
+                // Commission: what this month's pay is planned on (the parent can correct the balance afterwards)
+                amount = facts.load(me.familyId()).engine().payPending().stream()
+                        .filter(p -> p.incomeId().equals(incomeId)).map(p -> p.amount().minor()).findFirst().orElse(0L);
+            } else {
+                amount = inc.amount();
+            }
+        }
         db.sql("""
-                INSERT INTO income_arrival (income_id, pay_on, confirmed_by) VALUES (?, ?, ?)
-                ON CONFLICT (income_id, pay_on) DO NOTHING
-                """).params(incomeId, on, me.memberId()).update();
+                INSERT INTO income_arrival (income_id, pay_on, confirmed_by, account_id, amount_minor) VALUES (?, ?, ?, ?, ?)
+                ON CONFLICT (income_id, pay_on) DO UPDATE SET account_id = EXCLUDED.account_id,
+                    amount_minor = EXCLUDED.amount_minor, confirmed_by = EXCLUDED.confirmed_by, confirmed_at = now()
+                """).params(incomeId, on, me.memberId(), accountId, amount).update();
         return cashflow(me);
+    }
+
+    /**
+     * A parent marks one bill payment as paid: on its day, or early (like January's rent paid from December's pay), so
+     * the plan doesn't take it off again. {@code accountId}: the current account or cash it was paid from, so it comes off
+     * that running balance too; null when the typed balance already shows it gone.
+     */
+    @Transactional
+    public Cashflow billPaid(CurrentMember me, UUID commitmentId, LocalDate dueOn, UUID accountId) {
+        requireParent(me);
+        Snapshot s = facts.load(me.familyId());
+        CashflowEngine.CommitmentFact c = s.commitments().stream().filter(x -> x.id().equals(commitmentId)).findFirst()
+                .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "Bill not found"));
+        if (dueOn == null) {
+            throw new ApiException(HttpStatus.BAD_REQUEST, "Which payment of this bill?");
+        }
+        List<Dated> on = CashflowEngine.occurrences(c, dueOn, dueOn);
+        if (on.isEmpty()) {
+            throw new ApiException(HttpStatus.BAD_REQUEST, c.name() + " has no payment on that day");
+        }
+        if (accountId != null) {
+            requireSpendable(me, accountId);
+        }
+        db.sql("""
+                INSERT INTO commitment_paid (commitment_id, due_on, amount_minor, account_id, paid_on, confirmed_by)
+                VALUES (?, ?, ?, ?, ?, ?)
+                ON CONFLICT (commitment_id, due_on) DO UPDATE SET account_id = EXCLUDED.account_id,
+                    amount_minor = EXCLUDED.amount_minor, paid_on = EXCLUDED.paid_on, confirmed_at = now()
+                """).params(commitmentId, dueOn, on.get(0).minor(), accountId, s.today(), me.memberId()).update();
+        return cashflow(me);
+    }
+
+    /** Undo "paid": the payment counts as still to come, and any amount taken off an account goes back. */
+    @Transactional
+    public Cashflow billUnpaid(CurrentMember me, UUID commitmentId, LocalDate dueOn) {
+        requireParent(me);
+        db.sql("""
+                DELETE FROM commitment_paid p USING commitment c
+                WHERE p.commitment_id = c.id AND c.family_id = ? AND p.commitment_id = ? AND p.due_on = ?
+                """).params(me.familyId(), commitmentId, dueOn).update();
+        return cashflow(me);
+    }
+
+    private void requireSpendable(CurrentMember me, UUID accountId) {
+        boolean ok = db.sql("""
+                SELECT count(*) FROM money_account WHERE id = ? AND family_id = ? AND status = 'ACTIVE'
+                  AND (kind = 'CASH' OR (kind = 'BANK' AND NOT is_savings))
+                """).params(accountId, me.familyId()).query(Long.class).single() > 0;
+        if (!ok) {
+            throw new ApiException(HttpStatus.BAD_REQUEST, "Pick a current account or cash");
+        }
     }
 
     /** A variable income was paid: record it, and say straight away if it came in below the planning base. */

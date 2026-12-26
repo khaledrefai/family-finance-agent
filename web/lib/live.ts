@@ -40,6 +40,8 @@ interface Upcoming {
   label: string | null;
 }
 
+export interface DueView { name: string; on: string; amount: MoneyView; note: string | null; commitmentId: string | null }
+
 export interface PayPending { incomeId: string; name: string; on: string; amount: MoneyView }
 
 export interface Cashflow {
@@ -57,6 +59,10 @@ export interface Cashflow {
     payPending?: PayPending[];
     /** While pay is pending: what is free until the next pay day once it lands. `free` is then capped at the money there now. */
     freeAfterPay?: MoneyView | null;
+    /** What comes out of the money in hand before the next pay; a bill with commitmentId can be marked paid. */
+    dues?: DueView[];
+    /** A pay a parent said is in while every balance was typed before it: ask for today's balance. */
+    typedBeforePay?: string | null;
   };
   nextCommitment: Upcoming | null;
   upcoming: Upcoming[];
@@ -425,8 +431,14 @@ export const goldApi = {
 export const core = {
   cashflow: () => call<Cashflow>("/api/plan/cashflow"),
   /** "Yes, it's in": this pay day's money has reached the account, so the balance already holds it. */
-  payArrived: (incomeId: string, on: string) =>
-    call<Cashflow>(`/api/plan/income/${incomeId}/arrived`, { method: "POST", body: JSON.stringify({ on }) }),
+  /** {@code accountId}: where it landed, to add it to that running balance; left out = the typed balance holds it. */
+  payArrived: (incomeId: string, on: string, accountId?: string) =>
+    call<Cashflow>(`/api/plan/income/${incomeId}/arrived`, { method: "POST", body: JSON.stringify({ on, accountId }) }),
+  /** A bill payment is done (today, or early). {@code accountId}: paid from there, so it comes off that balance. */
+  billPaid: (commitmentId: string, dueOn: string, accountId?: string) =>
+    call<Cashflow>(`/api/plan/commitments/${commitmentId}/paid`, { method: "POST", body: JSON.stringify({ dueOn, accountId }) }),
+  billUnpaid: (commitmentId: string, dueOn: string) =>
+    call<Cashflow>(`/api/plan/commitments/${commitmentId}/paid?dueOn=${dueOn}`, { method: "DELETE" }),
   accounts: () => call<Account[]>("/api/accounts"),
   buckets: () => call<Buckets>("/api/plan/buckets"),
   confirmBuckets: () => call<Buckets>("/api/plan/buckets/confirm", { method: "POST" }),

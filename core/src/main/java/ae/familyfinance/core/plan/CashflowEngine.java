@@ -92,7 +92,20 @@ public final class CashflowEngine {
      */
     public record Facts(LocalDate today, String currency, List<IncomeFact> incomes, List<CommitmentFact> commitments,
                         List<BudgetFact> budgets, List<GoalFact> goals, long spendableNowMinor, List<CardDue> cardBills,
-                        LocalDate balancesAsOf, java.util.Set<Arrived> arrived, long taxPotMinor) {
+                        LocalDate balancesAsOf, java.util.Set<Arrived> arrived, long taxPotMinor,
+                        java.util.Set<Paid> billsPaid, String typedBeforePay) {
+
+        /**
+         * {@code billsPaid}: bill payments a parent marked as paid (early, or on the day), so they aren't taken off
+         * again. {@code typedBeforePay}: the name of a pay a parent said is in while every balance was typed before
+         * that, so Today asks for today's balance (null when not).
+         */
+        public Facts(LocalDate today, String currency, List<IncomeFact> incomes, List<CommitmentFact> commitments,
+                     List<BudgetFact> budgets, List<GoalFact> goals, long spendableNowMinor, List<CardDue> cardBills,
+                     LocalDate balancesAsOf, java.util.Set<Arrived> arrived, long taxPotMinor) {
+            this(today, currency, incomes, commitments, budgets, goals, spendableNowMinor, cardBills, balancesAsOf, arrived,
+                    taxPotMinor, java.util.Set.of(), null);
+        }
 
         public Facts(LocalDate today, String currency, List<IncomeFact> incomes, List<CommitmentFact> commitments,
                      List<BudgetFact> budgets, List<GoalFact> goals, long spendableNowMinor, List<CardDue> cardBills,
@@ -104,6 +117,10 @@ public final class CashflowEngine {
                      List<BudgetFact> budgets, List<GoalFact> goals, long spendableNowMinor, List<CardDue> cardBills) {
             this(today, currency, incomes, commitments, budgets, goals, spendableNowMinor, cardBills, null, java.util.Set.of());
         }
+    }
+
+    /** A parent marked this bill payment as paid. */
+    public record Paid(UUID commitmentId, LocalDate on) {
     }
 
     /** A pay day that has come (today or a little earlier) but is not in the typed balance yet. */
@@ -334,7 +351,7 @@ public final class CashflowEngine {
             total = total.plus(p.amount());
             why.add(new Line(p.name() + " of " + DAY_MONTH.format(p.on()) + ", not in your balance yet", view(p.amount()), null));
         }
-        if (!date.isAfter(today)) {
+        if (date.isBefore(today)) {
             return new Projection(total, why);
         }
 
@@ -354,7 +371,7 @@ public final class CashflowEngine {
         Money bills = zero();
         for (CommitmentFact c : active()) {
             if (c.frequency().isRegular()) {
-                for (Dated d : occurrences(c, today.plusDays(1), date)) {
+                for (Dated d : billsToPay(c, date)) {
                     bills = bills.plus(money(d.minor()));
                 }
             }
@@ -395,8 +412,24 @@ public final class CashflowEngine {
     public record Projection(Money free, List<Line> why) {
     }
 
-    /** One payment the money in hand has to cover before the next pay: a bill, a reserve gap or a card bill. */
-    public record Due(String name, LocalDate on, Money amount, String note) {
+    /**
+     * One payment the money in hand has to cover before the next pay: a bill, a reserve gap or a card bill.
+     * {@code commitmentId} is set for a regular bill, which a parent can mark as paid.
+     */
+    public record Due(String name, LocalDate on, Money amount, String note, UUID commitmentId) {
+
+        public Due(String name, LocalDate on, Money amount, String note) {
+            this(name, on, amount, note, null);
+        }
+    }
+
+    /**
+     * A regular bill's payments still to come out of the money in hand up to {@code date}: from today (a bill due
+     * today counts until it is marked paid) and none a parent marked as paid. Earlier ones are taken as paid.
+     */
+    private List<Dated> billsToPay(CommitmentFact c, LocalDate date) {
+        java.util.Set<Paid> paid = f.billsPaid() == null ? java.util.Set.of() : f.billsPaid();
+        return occurrences(c, f.today(), date).stream().filter(d -> !paid.contains(new Paid(c.id(), d.on()))).toList();
     }
 
     /**
@@ -409,8 +442,8 @@ public final class CashflowEngine {
         List<Due> out = new ArrayList<>();
         for (CommitmentFact c : active()) {
             if (c.frequency().isRegular()) {
-                for (Dated d : occurrences(c, today.plusDays(1), date)) {
-                    out.add(new Due(c.name(), d.on(), money(d.minor()), null));
+                for (Dated d : billsToPay(c, date)) {
+                    out.add(new Due(c.name(), d.on(), money(d.minor()), d.on().equals(today) ? "Due today" : null, c.id()));
                 }
             }
         }
@@ -828,9 +861,11 @@ public final class CashflowEngine {
             why.add(new Line("Kept for " + o.commitment().name() + " on " + DAY_MONTH.format(o.on()) + ", its reserve is short",
                     view(o.shortBy().negate()), null));
         }
+        List<Cashflow.DueView> dues = duesUntil(next.minusDays(1)).stream()
+                .map(d -> new Cashflow.DueView(d.name(), d.on(), view(d.amount()), d.note(), d.commitmentId())).toList();
         List<PayPending> pending = payPending();
         if (pending.isEmpty()) {
-            return new UntilNextIncome(next, label, view(free), why, List.of(), null);
+            return new UntilNextIncome(next, label, view(free), why, List.of(), null, dues, f.typedBeforePay());
         }
         // Pay that hasn't landed can't be spent yet: until a parent says it's in, what is free now is never more than
         // the money really in the accounts. What is free once it lands is shown on its own.
@@ -840,7 +875,8 @@ public final class CashflowEngine {
             why.add(new Line("Until it arrives, only what is in your accounts can be spent", view(now.minus(free)), null));
         }
         return new UntilNextIncome(next, label, view(now), why, pending.stream()
-                .map(x -> new Cashflow.PayPending(x.incomeId(), x.name(), x.on(), view(x.amount()))).toList(), view(free));
+                .map(x -> new Cashflow.PayPending(x.incomeId(), x.name(), x.on(), view(x.amount()))).toList(), view(free),
+                dues, f.typedBeforePay());
     }
 
     /**
