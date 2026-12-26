@@ -131,3 +131,50 @@ def test_a_child_cannot_use_the_record_payment_tool(monkeypatch, fake_core):
     llm_on(monkeypatch, fake)
     TestClient(app).post("/chat", json={"message": "groceries 400"}, headers=AUTH)
     assert fake_core.payments == []
+
+
+ADCB = ACCOUNTS[1]["id"]
+
+
+@pytest.mark.parametrize("message, who, came, went", [
+    ("took 500 cash out of ENBD", OMAR, ENBD, CASH),
+    ("withdrew 500", OMAR, ENBD, CASH),                                # cash out of my own current account
+    ("moved 2,000 from ENBD to ADCB savings", OMAR, ENBD, ADCB),
+    ("moved 300 from cash to ENBD", SARA, CASH, ENBD),
+    ("paid the Visa bill 3,000 from ENBD", SARA, ENBD, VISA),
+    ("paid the mastercard bill 1,350", SARA, ENBD, MASTERCARD),         # card named, bank not: the current account
+    ("paid off my card 900 from cash", OMAR, CASH, VISA),
+])
+def test_reads_a_move_between_boxes(message, who, came, went):
+    assert payments.is_move(message) and not payments.is_payment(message)
+    source, target = payments.move_between(message, [Account.model_validate(a) for a in ACCOUNTS], _me(who))
+    assert (str(source.id), str(target.id)) == (came, went)
+
+
+@pytest.mark.parametrize("message", [
+    "groceries 400 cash",
+    "Paid 230 at Carrefour on Sara's card yesterday",
+    "Should we move 2,000 to savings?",
+    "I will withdraw 500 tomorrow",
+    "move 1,000 a month to savings",
+])
+def test_payments_questions_and_plans_are_not_moves(message):
+    assert not payments.is_move(message)
+
+
+def test_a_move_is_recorded_as_a_transfer_not_spending(fake_core):
+    as_parent(fake_core)
+    res = TestClient(app).post("/chat", json={"message": "took 500 cash out of ENBD"}, headers=AUTH).json()
+
+    assert fake_core.payments == [{"amount": "500", "description": "Moved to Cash at home",
+                                   "paidFromAccountId": ENBD, "transferToAccountId": CASH}]
+    assert res["reply"].startswith("Moved AED 500 from ENBD current ···4821 to Cash at home, today.")
+    assert "doesn't count as spending" in res["reply"]
+    assert "this month:" not in res["reply"]                     # no budget line: nothing was spent
+
+
+def test_a_card_bill_paid_from_the_bank(fake_core):
+    as_parent(fake_core, "Sara")
+    TestClient(app).post("/chat", json={"message": "paid the Visa bill 3,000 from ENBD 4821"}, headers=AUTH)
+    assert fake_core.payments == [{"amount": "3000", "description": "Card payment, Omar's Visa",
+                                   "paidFromAccountId": ENBD, "transferToAccountId": VISA}]

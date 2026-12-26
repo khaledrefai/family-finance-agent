@@ -102,7 +102,7 @@ public class FreshStartService {
         UUID id = UUID.randomUUID();
 
         for (FreshStartEngine.AccountLine a : p.accounts()) {
-            db.sql("UPDATE money_account SET balance_minor = ?, balance_as_of = ? WHERE id = ? AND family_id = ?")
+            db.sql("UPDATE money_account SET balance_minor = ?, balance_as_of = ?, balance_typed_at = now() WHERE id = ? AND family_id = ?")
                     .params(a.now().minor(), today, a.accountId(), family).update();
             if (a.unplaced().minor() > 0) {
                 db.sql("""
@@ -176,8 +176,8 @@ public class FreshStartService {
         for (AccountFact a : spendable) {
             long recorded = since.getOrDefault(a.id(), 0L);
             String text = typed.get(a.id());
-            long now = text == null ? a.balanceMinor() - recorded : amount(text, s.currency(), a.label());
-            accounts.add(new AccountIn(a.id(), a.label(), a.last4(), a.balanceMinor(), a.asOf(), recorded, now));
+            long now = text == null ? a.typedMinor() - recorded : amount(text, s.currency(), a.label());
+            accounts.add(new AccountIn(a.id(), a.label(), a.last4(), a.typedMinor(), a.asOf(), recorded, now));
         }
         long savings = s.accounts().stream().filter(a -> "BANK".equals(a.kind()) && a.savings())
                 .mapToLong(AccountFact::balanceMinor).sum();
@@ -204,17 +204,22 @@ public class FreshStartService {
                 coming));
     }
 
-    /** Net payments recorded from each account after the day its balance was last typed (refunds count back). */
+    /** Net payments recorded from each account after the day its balance was last typed (refunds and moves in count back). */
     private Map<UUID, Long> recordedSince(UUID family, LocalDate today) {
         Map<UUID, Long> out = new HashMap<>();
         db.sql("""
-                SELECT t.paid_from_account_id,
-                       sum(CASE WHEN t.direction = 'DEBIT' THEN t.amount_minor ELSE -t.amount_minor END)
-                FROM ledger_transaction t JOIN money_account a ON a.id = t.paid_from_account_id
-                WHERE t.family_id = ? AND t.duplicate_of_id IS NULL
-                  AND t.occurred_on > a.balance_as_of AND t.occurred_on <= ?
-                GROUP BY t.paid_from_account_id
-                """).params(family, today)
+                SELECT x.account_id, sum(x.minor)
+                FROM (SELECT t.paid_from_account_id AS account_id, t.occurred_on,
+                             CASE WHEN t.direction = 'DEBIT' THEN t.amount_minor ELSE -t.amount_minor END AS minor
+                      FROM ledger_transaction t WHERE t.family_id = ? AND t.duplicate_of_id IS NULL
+                      UNION ALL -- money moved in from another account (cash taken out of the bank) counts back
+                      SELECT t.transfer_to_account_id, t.occurred_on, -t.amount_minor
+                      FROM ledger_transaction t WHERE t.family_id = ? AND t.duplicate_of_id IS NULL
+                        AND t.transfer_to_account_id IS NOT NULL) x
+                JOIN money_account a ON a.id = x.account_id
+                WHERE x.occurred_on > a.balance_as_of AND x.occurred_on <= ?
+                GROUP BY x.account_id
+                """).params(family, family, today)
                 .query((rs, n) -> out.put(rs.getObject(1, UUID.class), rs.getLong(2))).list();
         return out;
     }

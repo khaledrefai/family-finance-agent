@@ -10,6 +10,10 @@ predictable and testable) into the same payment Money > Add spending saves (POST
     otherwise the parent's own credit card, as on the Add spending form. The reply says which, and the app shows
     an Undo button, so a wrong guess is one tap to take back.
 
+A move between the family's own boxes is said the same way: "took 500 cash out of ENBD", "moved 2,000 from ENBD
+to ADCB savings", "paid the Visa bill 3,000 from ENBD". It is saved as a transfer (cash at home goes up, the bank
+goes down), which the core never counts as spending.
+
 The parent said it happened, so it is recorded straight away, like the Add spending form (not a draft). The reply
 only repeats the core's own figures: the saved amount and this month's budget line for that kind of thing.
 """
@@ -105,10 +109,27 @@ def amounts_in(text: str) -> list[str]:
     return [(whole + (cents or "")).replace(",", "") for whole, cents in _AMOUNT.findall(text)]
 
 
+# Money moved between the family's own boxes, not spent: cash out of the bank, a card bill paid, money moved
+_MOVE = re.compile(r"\b(withdrew|withdraw|withdrawn|took out|taken out|take out|took \S+ (?:cash )?out|"
+                   r"moved|transferred|deposited|topped up (?:the )?cash|"
+                   r"(?:card|visa|mastercard|amex) bill|paid off (?:the |my |our )?\w+)\b", re.I)
+_MOVE_NOT_YET = re.compile(r"\b(plan|planning|going to|will|tomorrow|next|should|every|each|a month|per month|"
+                           r"monthly|weekly)\b", re.I)
+
+
+def is_move(message: str) -> bool:
+    """A parent saying money went from one of their boxes to another: "took 500 cash out of ENBD"."""
+    return (bool(amounts_in(message)) and bool(_MOVE.search(message))
+            and not any(p.search(message) for p in (_QUESTION, _WHAT_IF, _MOVE_NOT_YET)))
+
+
 def is_payment(message: str) -> bool:
     """A parent saying something they already paid for, with a price: "groceries 400", "I bought ... with 400 aed".
 
-    A question, money coming in, a what-if or a sentence with no clue that money went out is not a payment."""
+    A question, money coming in, a what-if or a sentence with no clue that money went out is not a payment.
+    A move between their own boxes ("took 500 cash out of ENBD") is handled by is_move, not here."""
+    if is_move(message):
+        return False
     if not amounts_in(message) or any(p.search(message) for p in (_QUESTION, _INCOME, _WHAT_IF, _NOT_YET)):
         return False
     return bool(_PAID.search(message) or guess_category(message) != "OTHER")
@@ -229,12 +250,100 @@ def _day_text(day: date, today: date) -> str:
     return day.strftime("%a %d %b").replace(" 0", " ")
 
 
+def _named(part: str, accounts: list[Account]) -> Account | None:
+    """The one account a piece of the parent's words names: "cash", "ENBD", "the Visa", "7710", "Sara's card"."""
+    text = part.lower()
+    if re.search(r"\bcash\b", text):
+        cash = [a for a in accounts if a.kind == "CASH"]
+        if cash:
+            return cash[0]
+    if re.search(r"\bsavings?\b", text):
+        saving = [a for a in accounts if a.kind == "BANK" and "saving" in a.label.lower()]
+        if len(saving) == 1:
+            return saving[0]
+    named = [a for a in accounts if any(re.search(rf"\b{re.escape(w)}\b", text) for w in _label_words(a))]
+    if len(named) == 1:
+        return named[0]
+    for a in accounts:
+        if a.ownerName and re.search(rf"\b{re.escape(a.ownerName.lower())}'?s?\s+(?:credit\s+)?(card|account)\b", text):
+            wanted = "CREDIT_CARD" if re.search(r"\bcard\b", text) else "BANK"
+            mine = [b for b in accounts if b.ownerId == a.ownerId and b.kind == wanted]
+            if mine:
+                return mine[0]
+    return None
+
+
+def _own_bank(accounts: list[Account], me: Me) -> Account | None:
+    """The parent's own current account (not savings), else the family's."""
+    banks = [a for a in accounts if a.kind == "BANK" and "saving" not in a.label.lower()]
+    return next((a for a in banks if a.ownerId == me.memberId), banks[0] if banks else None)
+
+
+def move_between(message: str, accounts: list[Account], me: Me) -> tuple[Account | None, Account | None]:
+    """Where the money came from and where it went. "From X" / "out of X" names where it came from; "to X" /
+    "into X" / "on X" where it went. Cash out of the bank goes to cash at home, and a card bill is paid from the
+    parent's own current account, unless the words name others."""
+    text = message.lower()
+    source = re.search(r"\b(?:from|out of)\s+(.+?)(?=\s+(?:to|into|onto|in)\b|[,.;]|$)", text)
+    target = re.search(r"\b(?:to|into|onto|in)\s+(?:the\s+|my\s+|our\s+)?(.+?)(?=\s+(?:from|out of)\b|[,.;]|$)", text)
+    came = _named(source.group(1), accounts) if source else None
+    went = _named(target.group(1), accounts) if target else None
+    if went is None and re.search(r"\b(?:card|visa|mastercard|amex) bill|\bpaid off\b", text):
+        rest = text.replace(source.group(0), " ") if source else text
+        went = next((a for a in accounts if a.kind == "CREDIT_CARD" and a is _named(rest, accounts)), None)
+        if went is None:
+            cards = [a for a in accounts if a.kind == "CREDIT_CARD"]
+            went = next((a for a in cards if a.ownerId == me.memberId), cards[0] if len(cards) == 1 else None)
+    if went is None and re.search(r"\b(withdr\w*|took|taken|take)\b", text):
+        went = next((a for a in accounts if a.kind == "CASH"), None)
+    if came is None and source is None:
+        rest = text.replace(target.group(0), " ") if target else text
+        named = _named(rest, accounts)
+        came = named if named is not None and named is not went and named.kind != "CREDIT_CARD" else None
+    if came is None and went is not None and went.kind != "BANK" or came is None and went is not None and \
+            "saving" in went.label.lower():
+        came = _own_bank(accounts, me)
+    return came, went
+
+
+def record_move(core: CoreClient, me: Me, message: str, today: date, accounts: list[Account]) -> Recorded:
+    """Moves money between two of the family's boxes and says so; it is never counted as spending."""
+    came, went = move_between(message, accounts, me)
+    if came is None or went is None or came.id == went.id:
+        return Recorded("Where did the money go from, and to? Say it like \"moved 500 from ENBD to cash\" "
+                        "or \"paid the Visa bill 3,000 from ENBD\".")
+    if came.kind == "CREDIT_CARD":
+        return Recorded(f"I can only move money out of a bank account or cash, not out of {came.label}.")
+    words = {w for a in accounts for w in _label_words(a) if w.isdigit()}
+    cleaned = message
+    for number in words:
+        cleaned = re.sub(rf"(?:···|\.\.\.)?\b{number}\b", " ", cleaned)
+    amounts = amounts_in(cleaned)
+    if not amounts:
+        return Recorded("How much was it? Say it with the amount, like \"moved 500 from ENBD to cash\".")
+    amount = max(amounts, key=float)
+    day = when(message, today)
+    card = went.kind == "CREDIT_CARD"
+    saved = core.pay(NewPayment(amount=amount, description=f"Card payment, {went.label}" if card
+                                else f"Moved to {went.label}", paidFromAccountId=came.id, occurredOn=day,
+                                transferToAccountId=went.id))
+    lines = [f"Moved {saved.amount.text} from {_account_text(came)} to {_account_text(went)}, "
+             f"{_day_text(saved.occurredOn, today)}.",
+             "It's a move between your own money, so it doesn't count as spending."
+             + (" The card's bill is that much smaller." if card else "")]
+    if saved.warning:
+        lines.append(saved.warning)
+    return Recorded("\n".join(lines), [saved])
+
+
 def record(core: CoreClient, me: Me, message: str, today: date) -> Recorded:
     """Saves the payments in the parent's words and says what was saved, in the core's own figures."""
     accounts = core.accounts()
     if not accounts:
         return Recorded("I can't record it yet: add a card, an account or cash first in Money, Accounts. "
                         "Then tell me again.")
+    if is_move(message):
+        return record_move(core, me, message, today, accounts)
     account, guessed = paid_from(message, accounts, me)
     words = set().union(*(_label_words(a) for a in accounts)) | {(a.ownerName or "").lower() for a in accounts}
     spoken = read_payments(message, words - {""})

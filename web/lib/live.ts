@@ -87,6 +87,10 @@ export interface Account {
   statementDay: number | null;
   dueDay: number | null;
   bill: CardBill | null;
+  // Bank and cash: the balance last typed, and what payments and moves recorded since changed it by
+  // (balance is the running balance, typed + sinceTyped). Null sinceTyped for a card.
+  typed?: MoneyView | null;
+  sinceTyped?: MoneyView | null;
 }
 
 export interface CardCheck {
@@ -436,9 +440,10 @@ export const core = {
     call<Assessment>("/api/requests/assess", { method: "POST", body: JSON.stringify({ amount, requesterId, paidFromAccountId, title, category }) }),
   setBalance: (accountId: string, balance: string) =>
     call<Account>(`/api/accounts/${accountId}/balance`, { method: "POST", body: JSON.stringify({ balance }) }),
-  pay: (body: { amount: string; description?: string; merchant?: string; category: string; paidFromAccountId: string; occurredOn?: string }) =>
+  // transferToAccountId: a move between the family's own boxes (cash out of the bank, a card bill paid). Never spending.
+  pay: (body: { amount: string; description?: string; merchant?: string; category?: string; paidFromAccountId: string; occurredOn?: string; transferToAccountId?: string }) =>
     // warning: the payment is more than the account or card had left; it is still recorded
-    call<{ id: string; paidFrom: string; amount: MoneyView; leftBefore: MoneyView | null; warning: string | null }>(
+    call<{ id: string; paidFrom: string; amount: MoneyView; leftBefore: MoneyView | null; warning: string | null; description: string }>(
       "/api/payments", { method: "POST", body: JSON.stringify(body) }),
   // Takes back a payment a parent typed in (Add spending, or told in Chat)
   undoPayment: (id: string) => call<void>(`/api/payments/${id}`, { method: "DELETE" }),
@@ -562,6 +567,9 @@ export function fromAccount(a: Account): AccountRow {
     bill: a.bill
       ? { soFarMinor: a.bill.bill.minor, due: dayLongMonth(a.bill.dueOn), freeByDueMinor: a.bill.freeByDue.minor, ok: a.bill.ok }
       : undefined,
+    savings: a.savings,
+    typedMinor: card ? undefined : a.typed?.minor,
+    sinceTypedMinor: card ? undefined : a.sinceTyped?.minor,
   };
 }
 

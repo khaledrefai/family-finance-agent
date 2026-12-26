@@ -38,10 +38,22 @@ import java.util.UUID;
 @Component
 public class MoneyFacts {
 
-    /** An account or card as the family typed it. */
+    /**
+     * An account or card as the family typed it. For a bank account or cash, {@code balanceMinor} is the running
+     * balance, like a cash book: the balance typed on {@code asOf} ({@code typedMinor}), less what was paid from it
+     * and plus what was moved into it since. For a card both are what was owed when it was typed (the card's bill
+     * engine adds its own purchases).
+     */
     public record AccountFact(UUID id, UUID ownerId, String ownerName, String kind, String label, String last4,
                               long balanceMinor, LocalDate asOf, boolean savings, Long limitMinor,
-                              Integer statementDay, Integer dueDay) {
+                              Integer statementDay, Integer dueDay, long typedMinor) {
+
+        public AccountFact(UUID id, UUID ownerId, String ownerName, String kind, String label, String last4,
+                           long balanceMinor, LocalDate asOf, boolean savings, Long limitMinor,
+                           Integer statementDay, Integer dueDay) {
+            this(id, ownerId, ownerName, kind, label, last4, balanceMinor, asOf, savings, limitMinor, statementDay,
+                    dueDay, balanceMinor);
+        }
 
         public boolean isCard() {
             return "CREDIT_CARD".equals(kind);
@@ -261,6 +273,7 @@ public class MoneyFacts {
     }
 
     private List<AccountFact> accounts(UUID family) {
+        Map<UUID, Long> moved = movedSinceTyped(family);
         return db.sql("""
                 SELECT a.id, a.owner_member_id, m.display_name, a.kind, a.label, a.last4, a.balance_minor,
                        a.balance_as_of, a.is_savings, a.limit_minor, a.statement_day, a.due_day
@@ -268,11 +281,43 @@ public class MoneyFacts {
                 WHERE a.family_id = ? AND a.status = 'ACTIVE'
                 ORDER BY CASE a.kind WHEN 'BANK' THEN 0 WHEN 'CREDIT_CARD' THEN 1 ELSE 2 END, a.created_at, a.label
                 """).param(family)
-                .query((rs, n) -> new AccountFact(rs.getObject(1, UUID.class), rs.getObject(2, UUID.class),
-                        rs.getString(3), rs.getString(4), rs.getString(5), rs.getString(6), rs.getLong(7),
-                        rs.getObject(8, LocalDate.class), rs.getBoolean(9), rs.getObject(10, Long.class),
-                        rs.getObject(11, Integer.class), rs.getObject(12, Integer.class)))
+                .query((rs, n) -> {
+                    UUID id = rs.getObject(1, UUID.class);
+                    long typed = rs.getLong(7);
+                    return new AccountFact(id, rs.getObject(2, UUID.class),
+                            rs.getString(3), rs.getString(4), rs.getString(5), rs.getString(6),
+                            Math.addExact(typed, moved.getOrDefault(id, 0L)),
+                            rs.getObject(8, LocalDate.class), rs.getBoolean(9), rs.getObject(10, Long.class),
+                            rs.getObject(11, Integer.class), rs.getObject(12, Integer.class), typed);
+                })
                 .list();
+    }
+
+    /**
+     * For each bank account and cash box, what changed since its balance was typed: payments out of it (−),
+     * refunds into it (+), and money moved into it from another account (+). Only what was recorded after the
+     * balance was typed and happened on or after its date counts: anything else is already in the typed balance.
+     */
+    private Map<UUID, Long> movedSinceTyped(UUID family) {
+        Map<UUID, Long> out = new HashMap<>();
+        db.sql("""
+                SELECT a.id, COALESCE(sum(x.delta), 0)
+                FROM money_account a
+                JOIN (SELECT t.paid_from_account_id AS account_id, t.occurred_on, t.created_at,
+                             CASE WHEN t.direction = 'DEBIT' THEN -t.amount_minor ELSE t.amount_minor END AS delta
+                      FROM ledger_transaction t
+                      WHERE t.family_id = ? AND t.duplicate_of_id IS NULL AND t.paid_from_account_id IS NOT NULL
+                      UNION ALL
+                      SELECT t.transfer_to_account_id, t.occurred_on, t.created_at, t.amount_minor
+                      FROM ledger_transaction t
+                      WHERE t.family_id = ? AND t.duplicate_of_id IS NULL AND t.transfer_to_account_id IS NOT NULL) x
+                  ON x.account_id = a.id
+                WHERE a.family_id = ? AND a.kind <> 'CREDIT_CARD'
+                  AND x.created_at > a.balance_typed_at AND x.occurred_on >= a.balance_as_of
+                GROUP BY a.id
+                """).params(family, family, family)
+                .query((rs, n) -> out.put(rs.getObject(1, UUID.class), rs.getLong(2))).list();
+        return out;
     }
 
     /** Purchases on a card (+), and refunds or payments into it (−). */

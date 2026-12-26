@@ -11,6 +11,8 @@ import { useSession } from "../../../use-session";
 // Add spending: upload a receipt for anything, or type in a payment that has no receipt
 // (a restaurant, a hotel, a taxi). The core stores it with what paid for it (POST /api/payments),
 // and before saving, a card payment gets the engine's card check for that amount.
+// "Move money" moves it between the family's own boxes (cash out of the bank, a card bill paid from the bank):
+// the same call with transferToAccountId, which the core records as a transfer, never as spending.
 const CATEGORY: Record<string, string> = {
   Restaurant: "EATING_OUT", Hotel: "HOTEL", Transport: "TRANSPORT", Groceries: "GROCERIES", Shopping: "SHOPPING", Other: "OTHER",
 };
@@ -30,9 +32,28 @@ export default function AddSpendingPage() {
   const { accounts, live } = useAccounts(!!me);
   const [check, setCheck] = useState<CardCheck | null>(null);
   const [members, setMembers] = useState<MemberView[]>([]);
+  const [moving, setMoving] = useState(false);
+  const [moveFrom, setMoveFrom] = useState("");
+  const [moveTo, setMoveTo] = useState("");
   useEffect(() => {
     if (me) api.members().then(setMembers).catch(() => {});
   }, [me]);
+  // Money > Accounts links here with ?move=1
+  useEffect(() => {
+    if (new URLSearchParams(window.location.search).get("move") === "1") setMoving(true);
+  }, []);
+  // A move starts from the bank into cash at home, the most common one
+  const movable = accounts.filter((a) => a.kind !== "CREDIT_CARD");
+  useEffect(() => {
+    if (!live) return;
+    if (!movable.some((a) => a.id === moveFrom)) setMoveFrom((movable.find((a) => a.kind === "BANK" && !a.savings) ?? movable.find((a) => a.kind === "BANK") ?? movable[0])?.id ?? "");
+  }, [live, movable, moveFrom]);
+  useEffect(() => {
+    if (!live) return;
+    if (!moveTo || moveTo === moveFrom || !accounts.some((a) => a.id === moveTo)) {
+      setMoveTo((accounts.find((a) => a.kind === "CASH" && a.id !== moveFrom) ?? accounts.find((a) => a.id !== moveFrom))?.id ?? "");
+    }
+  }, [live, accounts, moveFrom, moveTo]);
 
   // Start on the first card once the family's own accounts load
   useEffect(() => {
@@ -55,6 +76,32 @@ export default function AddSpendingPage() {
   const forWhomChoices = ["Whole family", ...members.filter((m) => m.role === "PARENT").map((m) => m.displayName),
     ...(members.some((m) => m.role === "CHILD") ? ["A kid"] : [])];
   const noAccounts = live && accounts.length === 0;
+
+  async function submitMove(e: React.FormEvent) {
+    e.preventDefault();
+    if (!AMOUNT.test(amount.trim())) {
+      setError("Enter the amount as a number, like 500 or 42.50.");
+      return;
+    }
+    setError(null);
+    setWarning(null);
+    const from = accounts.find((a) => a.id === moveFrom)?.label ?? "";
+    const to = accounts.find((a) => a.id === moveTo)?.label ?? "";
+    const toCard = accounts.find((a) => a.id === moveTo)?.kind === "CREDIT_CARD";
+    if (live) {
+      try {
+        const moved = await core.pay({ amount: amount.trim(), paidFromAccountId: moveFrom, transferToAccountId: moveTo, occurredOn: date || undefined });
+        setAdded(`Moved ${moved.amount.text} from ${from} to ${to}. It's your own money moving, so it isn't spending${toCard ? ", and the card's bill is that much smaller" : ""}.`);
+        setWarning(moved.warning);
+      } catch (err) {
+        setError((err as Error).message);
+        return;
+      }
+    } else {
+      setAdded(`Moved ${cur()} ${amount.trim()} from ${from} to ${to}. It isn't spending.`);
+    }
+    setAmount("");
+  }
 
   async function submit(e: React.FormEvent) {
     e.preventDefault();
@@ -105,6 +152,45 @@ export default function AddSpendingPage() {
 
       {uaeFeatures() && <Link href="/parent/money/compare" className="link">Buying something big? Compare the shops&apos; prices first</Link>}
 
+      <div className="chips" style={{ marginBottom: 0 }} role="group" aria-label="What to add">
+        <button type="button" className={`chip${!moving ? " on" : ""}`} aria-pressed={!moving} onClick={() => { setMoving(false); setAdded(null); setWarning(null); setError(null); }}>
+          A payment
+        </button>
+        <button type="button" className={`chip${moving ? " on" : ""}`} aria-pressed={moving} onClick={() => { setMoving(true); setAdded(null); setWarning(null); setError(null); }}>
+          Move money
+        </button>
+      </div>
+
+      {moving ? (
+      <form className="card" onSubmit={submitMove} style={{ gap: 14 }}>
+        <p className="muted" style={{ margin: 0 }}>
+          Cash out of the bank, a card bill paid, money put in savings. The money stays yours, so it isn&apos;t spending
+          and no budget changes. The two balances do.
+        </p>
+        <label>
+          Amount in {cur()}
+          <input inputMode="decimal" placeholder="500" value={amount} onChange={(e) => setAmount(e.target.value)} required />
+        </label>
+        {noAccounts || movable.length === 0 || accounts.length < 2 ? (
+          <p className="muted" style={{ margin: 0 }}>
+            You need two places first, like a bank account and cash. <Link href="/parent/money/accounts" className="link">Add them in Accounts</Link>.
+          </p>
+        ) : (
+          <>
+            <AccountPicker label="From" value={moveFrom} onChange={setMoveFrom} accounts={movable} />
+            <AccountPicker label="To" value={moveTo} onChange={setMoveTo} accounts={accounts.filter((a) => a.id !== moveFrom)} />
+          </>
+        )}
+        <label>
+          Date
+          <input type="date" value={date} onChange={(e) => setDate(e.target.value)} />
+        </label>
+        <button type="submit" disabled={noAccounts || accounts.length < 2 || !moveFrom || !moveTo}>Move it</button>
+        {error && <p className="error" role="alert">{error}</p>}
+        {added && <p className="muted" role="status">{added}</p>}
+        {warning && <p className="warn-line" role="alert"><Icon name="warn" size={16} /><span>{warning}</span></p>}
+      </form>
+      ) : (
       <form className="card" onSubmit={submit} style={{ gap: 14 }}>
         <label>
           Amount in {cur()}
@@ -159,9 +245,10 @@ export default function AddSpendingPage() {
         {added && <p className="muted" role="status">{added}</p>}
         {warning && <p className="warn-line" role="alert"><Icon name="warn" size={16} /><span>{warning}</span></p>}
       </form>
+      )}
 
       <p className="turn-agent" style={{ fontSize: 14 }}>
-        Faster: tell <Link href="/parent/ask">Chat</Link> in your own words, like "taxi to the airport 85 dirhams" or "hotel in Ras Al Khaimah 1,450 for the weekend".
+        Faster: tell <Link href="/parent/ask">Chat</Link> in your own words, like "taxi to the airport 85 dirhams cash" or "took 500 cash out of ENBD".
       </p>
     </div>
   );

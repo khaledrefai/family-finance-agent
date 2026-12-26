@@ -50,9 +50,15 @@ public class AccountService {
                            MoneyView shortBy, List<Line> why) {
     }
 
+    /**
+     * {@code balance}: for a bank account or cash, what is in it now (the running balance); for a card, what is owed.
+     * {@code typed}: the balance a parent last typed, on {@code asOf}; {@code sinceTyped}: what payments and moves
+     * recorded since then changed it by (null for a card).
+     */
     public record AccountView(UUID id, String kind, String label, String last4, UUID ownerId, String ownerName,
                               MoneyView balance, LocalDate asOf, boolean estimated, boolean savings, MoneyView limit,
-                              int usedPercent, Integer statementDay, Integer dueDay, CardBill bill) {
+                              int usedPercent, Integer statementDay, Integer dueDay, CardBill bill, MoneyView typed,
+                              MoneyView sinceTyped) {
     }
 
     public record PaymentView(UUID id, LocalDate occurredOn, String description, String merchant, String category,
@@ -128,15 +134,18 @@ public class AccountService {
         AccountFact a = account(before, id);
         Money balance = balanceText != null && balanceText.trim().matches("0+(\\.0+)?") ? Money.zero(before.currency())
                 : Amounts.parse(balanceText, before.currency(), a.isCard() ? "amount owed" : "balance");
-        db.sql("UPDATE money_account SET balance_minor = ?, balance_as_of = ? WHERE id = ? AND family_id = ?")
-                .params(balance.minor(), asOf == null ? LocalDate.now(clock) : asOf, id, me.familyId()).update();
+        db.sql("""
+                UPDATE money_account SET balance_minor = ?, balance_as_of = ?, balance_typed_at = now()
+                WHERE id = ? AND family_id = ?
+                """).params(balance.minor(), asOf == null ? LocalDate.now(clock) : asOf, id, me.familyId()).update();
         Snapshot s = facts.load(me.familyId());
         return view(s, account(s, id));
     }
 
     /**
      * A parent types a payment by hand (restaurant, hotel, transport, shopping). It must say what paid it.
-     * Paying a card bill is a transfer into the card: it is never counted as spending.
+     * A move between the family's own boxes is a transfer, never spending: paying a card bill (into the card), taking
+     * cash out of the bank (into cash at home), or moving money to another account, a savings account too.
      */
     @Transactional
     public PaymentView logPayment(CurrentMember me, NewPayment in) {
@@ -148,8 +157,11 @@ public class AccountService {
         }
         AccountFact from = account(before, in.paidFromAccountId());
         AccountFact to = in.transferToAccountId() == null ? null : account(before, in.transferToAccountId());
-        if (to != null && (!to.isCard() || from.isCard())) {
-            throw new ApiException(HttpStatus.BAD_REQUEST, "A transfer pays a card from a bank account or cash");
+        if (to != null && from.isCard()) {
+            throw new ApiException(HttpStatus.BAD_REQUEST, "Money can't be moved out of a credit card here. Move it from a bank account or cash");
+        }
+        if (to != null && to.id().equals(from.id())) {
+            throw new ApiException(HttpStatus.BAD_REQUEST, "Pick two different places to move money between");
         }
         Money amount = Amounts.parse(in.amount(), cur, "amount");
         LocalDate today = LocalDate.now(clock);
@@ -157,7 +169,7 @@ public class AccountService {
         if (date.isAfter(today)) {
             throw new ApiException(HttpStatus.BAD_REQUEST, "That date is in the future");
         }
-        String category = to != null ? "CARD_PAYMENT"
+        String category = to != null ? (to.isCard() ? "CARD_PAYMENT" : "TRANSFER")
                 : in.category() == null ? "OTHER" : in.category().toUpperCase(Locale.ROOT);
         if (to == null && !CATEGORIES.contains(category)) {
             throw new ApiException(HttpStatus.BAD_REQUEST, "Pick one of: " + String.join(", ", CATEGORIES));
@@ -167,7 +179,8 @@ public class AccountService {
         Money left = leftIn(before, from, date);
         String warning = left == null ? null : warning(from, left, amount);
         String description = in.description() == null || in.description().isBlank()
-                ? (to != null ? "Card payment, " + to.label() : "Payment") : in.description().trim();
+                ? (to == null ? "Payment" : to.isCard() ? "Card payment, " + to.label() : "Moved to " + to.label())
+                : in.description().trim();
         UUID id = UUID.randomUUID();
         db.sql("""
                 INSERT INTO ledger_transaction (id, family_id, member_id, occurred_on, description, merchant, category,
@@ -179,17 +192,17 @@ public class AccountService {
                         to == null ? null : to.id())
                 .update();
         Snapshot s = facts.load(me.familyId());
-        CardBill cardBill = to != null ? bill(s, to) : from.isCard() ? bill(s, from, billWith(s, from, date)) : null;
+        CardBill cardBill = to != null ? (to.isCard() ? bill(s, to) : null) : from.isCard() ? bill(s, from, billWith(s, from, date)) : null;
         return new PaymentView(id, date, description, in.merchant(), category, MoneyView.of(amount), from.id(),
                 from.label(), to == null ? null : to.id(), cardBill, left == null ? null : MoneyView.of(left), warning);
     }
 
     /**
      * What {@code a} can still pay before a new payment: a card's limit less what is owed on it, or an account's (or
-     * cash's) typed balance less the payments from it since that balance's date. Null when it can't be told: a card
-     * with no limit, or a payment dated before the balance was typed (it is already in that balance).
+     * cash's) running balance. Null when it can't be told: a card with no limit, or a payment dated before the
+     * balance was typed (it is already in that balance).
      */
-    private Money leftIn(Snapshot s, AccountFact a, LocalDate date) {
+    private static Money leftIn(Snapshot s, AccountFact a, LocalDate date) {
         String cur = s.currency();
         if (a.isCard()) {
             if (a.limitMinor() == null) {
@@ -201,12 +214,7 @@ public class AccountService {
         if (a.asOf() == null || date.isBefore(a.asOf())) {
             return null;
         }
-        long spent = db.sql("""
-                SELECT COALESCE(SUM(amount_minor), 0) FROM ledger_transaction
-                WHERE family_id = ? AND paid_from_account_id = ? AND direction = 'DEBIT' AND duplicate_of_id IS NULL
-                  AND occurred_on >= ?
-                """).params(s.familyId(), a.id(), a.asOf()).query(Long.class).single();
-        return new Money(a.balanceMinor(), cur).minus(new Money(spent, cur));
+        return new Money(a.balanceMinor(), cur);
     }
 
     /** A plain warning when {@code amount} is more than {@code left} on {@code a}; null when it fits. */
@@ -292,9 +300,11 @@ public class AccountService {
             balance = b.owedNow();
             used = b.usedPercent();
         }
+        Money typed = new Money(a.typedMinor(), s.currency());
         return new AccountView(a.id(), a.kind(), a.label(), a.last4(), a.ownerId(), a.ownerName(), MoneyView.of(balance),
                 a.asOf(), true, a.savings(), a.limitMinor() == null ? null : MoneyView.of(new Money(a.limitMinor(), s.currency())),
-                used, a.statementDay(), a.dueDay(), a.isCard() ? bill(s, a) : null);
+                used, a.statementDay(), a.dueDay(), a.isCard() ? bill(s, a) : null, MoneyView.of(typed),
+                a.isCard() ? null : MoneyView.of(balance.minus(typed)));
     }
 
     private CardBill bill(Snapshot s, AccountFact card) {

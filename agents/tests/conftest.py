@@ -104,7 +104,8 @@ class FakeCore:
             return httpx.Response(201, json={
                 "id": "22222222-2222-2222-2222-%012d" % len(self.payments),
                 "occurredOn": body.get("occurredOn") or today_in_uae().isoformat(), "description": body["description"],
-                "merchant": body.get("merchant"), "category": body["category"],
+                "merchant": body.get("merchant"),
+                "category": body.get("category") or ("TRANSFER" if body.get("transferToAccountId") else "OTHER"),
                 "amount": {"minor": int(float(amount) * 100), "currency": "AED", "text": f"AED {amount}"},
                 "paidFromAccountId": account["id"], "paidFrom": account["label"], "warning": self.payment_warning})
         if path == "/api/spend" and request.method == "POST":

@@ -573,9 +573,12 @@ class NewPayment(BaseModel):
     amount: str
     description: str
     merchant: str | None = None
-    category: str        # one of the core's payment categories (GROCERIES, EATING_OUT, ...)
+    category: str | None = None   # one of the core's payment categories (GROCERIES, EATING_OUT, ...); none for a move
     paidFromAccountId: UUID
     occurredOn: date | None = None
+    # A move between the family's own boxes (cash out of the bank, paying a card bill): where the money went.
+    # The core records it as a transfer, never as spending.
+    transferToAccountId: UUID | None = None
 
 
 class Payment(BaseModel):
