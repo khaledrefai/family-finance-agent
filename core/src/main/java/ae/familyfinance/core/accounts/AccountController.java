@@ -50,7 +50,8 @@ public class AccountController {
 
     public record PaymentBody(@NotNull @Size(max = 20) String amount, @Size(max = 255) String description,
                               @Size(max = 160) String merchant, @Size(max = 40) String category,
-                              UUID paidFromAccountId, LocalDate occurredOn, UUID transferToAccountId) {
+                              UUID paidFromAccountId, LocalDate occurredOn, UUID transferToAccountId,
+                              UUID forMemberId) {
     }
 
     @GetMapping("/accounts")
@@ -87,7 +88,7 @@ public class AccountController {
     @ResponseStatus(HttpStatus.CREATED)
     public PaymentView pay(@AuthenticationPrincipal Jwt jwt, @Valid @RequestBody PaymentBody b) {
         return service.logPayment(CurrentMember.from(jwt), new NewPayment(b.amount(), b.description(), b.merchant(),
-                b.category(), b.paidFromAccountId(), b.occurredOn(), b.transferToAccountId()));
+                b.category(), b.paidFromAccountId(), b.occurredOn(), b.transferToAccountId(), b.forMemberId()));
     }
 
     /** A saved payment, for the edit screen. */

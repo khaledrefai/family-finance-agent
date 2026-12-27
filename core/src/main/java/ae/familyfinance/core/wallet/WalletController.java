@@ -8,6 +8,7 @@ import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
+import java.util.List;
 import java.util.UUID;
 
 @RestController
@@ -23,5 +24,11 @@ public class WalletController {
     @GetMapping("/api/wallet")
     public WalletView wallet(@AuthenticationPrincipal Jwt jwt, @RequestParam(required = false) UUID memberId) {
         return wallets.view(CurrentMember.from(jwt), memberId);
+    }
+
+    /** The kids a parent can give pocket money to, with their weekly amount and wallet. It is given with POST /api/payments. */
+    @GetMapping("/api/pocket-money")
+    public List<WalletService.PocketKid> pocketKids(@AuthenticationPrincipal Jwt jwt) {
+        return wallets.pocketKids(CurrentMember.from(jwt));
     }
 }

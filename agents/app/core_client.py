@@ -602,6 +602,8 @@ class NewPayment(BaseModel):
     # A move between the family's own boxes (cash out of the bank, paying a card bill): where the money went.
     # The core records it as a transfer, never as spending.
     transferToAccountId: UUID | None = None
+    # Pocket money (category POCKET_MONEY): the child whose wallet it goes into
+    forMemberId: UUID | None = None
 
 
 class Payment(BaseModel):

@@ -240,11 +240,19 @@ export interface EditablePayment {
   billPaid: string | null;
 }
 
+export interface PocketKid {
+  memberId: string;
+  name: string;
+  weekly: MoneyView | null;
+  balance: MoneyView;
+}
+
 // The core's payment categories (AccountService.CATEGORIES) with the words a parent sees
 export const PAYMENT_CATEGORIES: { key: string; label: string }[] = [
   { key: "GROCERIES", label: "Groceries" }, { key: "EATING_OUT", label: "Eating out" }, { key: "ENTERTAINMENT", label: "Entertainment" },
   { key: "TRANSPORT", label: "Transport" }, { key: "SHOPPING", label: "Shopping" }, { key: "HOTEL", label: "Hotel" },
-  { key: "HEALTH", label: "Health" }, { key: "HOME", label: "Home" }, { key: "DEBT", label: "Paying off a debt" }, { key: "OTHER", label: "Other" },
+  { key: "HEALTH", label: "Health" }, { key: "HOME", label: "Home" }, { key: "CHARITY", label: "Charity" }, { key: "DEBT", label: "Paying off a debt" },
+  { key: "OTHER", label: "Other" },
 ];
 
 // Every payment in one budget's bar for a month (GET /api/budgets/{category}/spending): the core adds them up
@@ -468,6 +476,8 @@ export const core = {
   accounts: () => call<Account[]>("/api/accounts"),
   // The family's cash box, made empty if there is none yet (a family set up with no cash on hand has none)
   cashBox: () => call<Account>("/api/accounts/cash", { method: "POST" }),
+  // The kids a parent can give pocket money to, with their weekly amount from the plan and their wallet now
+  pocketKids: () => call<PocketKid[]>("/api/pocket-money"),
   buckets: () => call<Buckets>("/api/plan/buckets"),
   confirmBuckets: () => call<Buckets>("/api/plan/buckets/confirm", { method: "POST" }),
   goals: () => call<Goal[]>("/api/plan/goals"),
@@ -481,7 +491,8 @@ export const core = {
   setBalance: (accountId: string, balance: string) =>
     call<Account>(`/api/accounts/${accountId}/balance`, { method: "POST", body: JSON.stringify({ balance }) }),
   // transferToAccountId: a move between the family's own boxes (cash out of the bank, a card bill paid). Never spending.
-  pay: (body: { amount: string; description?: string; merchant?: string; category?: string; paidFromAccountId: string; occurredOn?: string; transferToAccountId?: string }) =>
+  // Pocket money: category POCKET_MONEY with forMemberId (the child); the core also puts it in the child's wallet
+  pay: (body: { amount: string; description?: string; merchant?: string; category?: string; paidFromAccountId: string; occurredOn?: string; transferToAccountId?: string; forMemberId?: string }) =>
     // warning: the payment is more than the account or card had left; it is still recorded.
     // billPaid: the bill this payment pays (rent, DEWA...), now marked paid so the plan doesn't take it off again
     call<{ id: string; paidFrom: string; amount: MoneyView; leftBefore: MoneyView | null; warning: string | null; description: string;

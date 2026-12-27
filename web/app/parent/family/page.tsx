@@ -102,6 +102,11 @@ export default function FamilyPage() {
                     </span>
                   )}
                 </span>
+                {m.role === "CHILD" && (
+                  <Link href={`/parent/money/pocket?kid=${m.id}`} className="chip" style={{ flex: "none", textDecoration: "none" }}>
+                    Give pocket money
+                  </Link>
+                )}
               </div>
             );
           })}

@@ -3,6 +3,8 @@ package ae.familyfinance.core.accounts;
 import ae.familyfinance.core.accounts.CardBillEngine.Bill;
 import ae.familyfinance.core.auth.CurrentMember;
 import ae.familyfinance.core.common.ApiException;
+import ae.familyfinance.core.live.LiveKind;
+import ae.familyfinance.core.live.Outbox;
 import ae.familyfinance.core.money.Money;
 import ae.familyfinance.core.money.MoneyView;
 import ae.familyfinance.core.plan.Amounts;
@@ -28,6 +30,7 @@ import java.time.format.DateTimeFormatter;
 import java.util.HexFormat;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.UUID;
 
 /**
@@ -39,14 +42,21 @@ public class AccountService {
 
     /** Family spending categories for payments a parent types in (kids' categories are in SpendCategory). */
     public static final List<String> CATEGORIES = List.of("GROCERIES", "EATING_OUT", "ENTERTAINMENT", "TRANSPORT",
-            "SHOPPING", "HOTEL", "HEALTH", "HOME", "DEBT", "OTHER");
+            "SHOPPING", "HOTEL", "HEALTH", "HOME", "CHARITY", "DEBT", "OTHER");
+
+    /** Pocket money a parent gives a child: it leaves the parent's box and lands in the child's wallet. */
+    public static final String POCKET_MONEY = "POCKET_MONEY";
 
     public record NewAccount(String kind, String label, String last4, UUID ownerId, String balance, LocalDate asOf,
                              boolean savings, String limit, Integer statementDay, Integer dueDay) {
     }
 
     public record NewPayment(String amount, String description, String merchant, String category, UUID paidFromAccountId,
-                             LocalDate occurredOn, UUID transferToAccountId) {
+                             LocalDate occurredOn, UUID transferToAccountId, UUID forMemberId) {
+        public NewPayment(String amount, String description, String merchant, String category, UUID paidFromAccountId,
+                          LocalDate occurredOn, UUID transferToAccountId) {
+            this(amount, description, merchant, category, paidFromAccountId, occurredOn, transferToAccountId, null);
+        }
     }
 
     /** A card's next bill against what is free to pay it. {@code ok} = the bill fits. */
@@ -99,11 +109,13 @@ public class AccountService {
     private final MoneyFacts facts;
     private final JdbcClient db;
     private final BillPayments billPayments;
+    private final Outbox outbox;
     private final Clock clock;
     private final BalanceChecks checks;
 
     public AccountService(MoneyFacts facts, JdbcClient db, Clock clock, BalanceChecks checks,
-                          BillPayments billPayments) {
+                          BillPayments billPayments, Outbox outbox) {
+        this.outbox = outbox;
         this.facts = facts;
         this.db = db;
         this.clock = clock;
@@ -218,7 +230,11 @@ public class AccountService {
         }
         String category = to != null ? (to.isCard() ? "CARD_PAYMENT" : "TRANSFER")
                 : in.category() == null ? "OTHER" : in.category().toUpperCase(Locale.ROOT);
-        if (to == null && !CATEGORIES.contains(category)) {
+        boolean pocket = to == null && POCKET_MONEY.equals(category);
+        Kid kid = null;
+        if (pocket) {
+            kid = kid(me, in.forMemberId());
+        } else if (to == null && !CATEGORIES.contains(category)) {
             throw new ApiException(HttpStatus.BAD_REQUEST, "Pick one of: " + String.join(", ", CATEGORIES));
         }
         // What the account or card had for it before this payment. More than that is still recorded, because it
@@ -226,7 +242,8 @@ public class AccountService {
         Money left = leftIn(before, from, date);
         String warning = left == null ? null : warning(from, left, amount);
         String description = in.description() == null || in.description().isBlank()
-                ? (to == null ? "Payment" : to.isCard() ? "Card payment, " + to.label() : "Moved to " + to.label())
+                ? (pocket ? "Pocket money for " + kid.name() : to == null ? "Payment"
+                : to.isCard() ? "Card payment, " + to.label() : "Moved to " + to.label())
                 : in.description().trim();
         UUID id = UUID.randomUUID();
         db.sql("""
@@ -238,8 +255,11 @@ public class AccountService {
                         category, amount.minor(), cur, hash(me.memberId(), date, amount, description), from.id(),
                         to == null ? null : to.id())
                 .update();
+        if (pocket) {
+            giveToWallet(me, kid, id, amount);
+        }
         // A payment that pays a bill (rent, DEWA, school fees) marks that bill paid, so it isn't taken off twice
-        BillMatch.Match bill = to != null ? null
+        BillMatch.Match bill = to != null || pocket ? null
                 : billPayments.markFrom(me.familyId(), me.memberId(), id, date, amount.minor(), description, in.merchant());
         Snapshot s = facts.load(me.familyId());
         CardBill cardBill = to != null ? (to.isCard() ? bill(s, to) : null) : from.isCard() ? bill(s, from, billWith(s, from, date)) : null;
@@ -247,6 +267,59 @@ public class AccountService {
         return new PaymentView(id, date, description, in.merchant(), category, MoneyView.of(amount), from.id(),
                 from.label(), to == null ? null : to.id(), cardBill, left == null ? null : MoneyView.of(left), warning,
                 bill == null ? null : bill.commitmentId(), bill == null ? null : bill.dueOn(), billPaid);
+    }
+
+    private record Kid(UUID id, String name) {
+    }
+
+    /** The child pocket money is for: one of this family's kids. */
+    private Kid kid(CurrentMember me, UUID memberId) {
+        if (memberId == null) {
+            throw new ApiException(HttpStatus.BAD_REQUEST, "Which child is the pocket money for?");
+        }
+        return db.sql("SELECT id, display_name FROM member WHERE id = ? AND family_id = ? AND role = 'CHILD'")
+                .params(memberId, me.familyId())
+                .query((rs, n) -> new Kid(rs.getObject(1, UUID.class), rs.getString(2))).optional()
+                .orElseThrow(() -> new ApiException(HttpStatus.BAD_REQUEST, "Pocket money can only go to one of your kids"));
+    }
+
+    /**
+     * Puts the pocket money in the child's wallet (DEMO MONEY), linked to the parent's payment so Undo takes back
+     * both. The child's later spending is their own and no family budget counts it, so it is counted once.
+     */
+    private void giveToWallet(CurrentMember me, Kid kid, UUID ledgerTx, Money amount) {
+        db.sql("""
+                INSERT INTO demo_wallet (family_id, member_id, currency)
+                SELECT id, ?, currency FROM family WHERE id = ?
+                ON CONFLICT (member_id) DO NOTHING
+                """).params(kid.id(), me.familyId()).update();
+        String from = db.sql("SELECT display_name FROM member WHERE id = ?").param(me.memberId())
+                .query(String.class).optional().orElse("a parent");
+        db.sql("""
+                INSERT INTO demo_wallet_entry (wallet_id, kind, amount_minor, description, ledger_transaction_id)
+                SELECT id, 'POCKET_MONEY', ?, ?, ? FROM demo_wallet WHERE member_id = ? AND family_id = ?
+                """).params(amount.minor(), cut("Pocket money from " + from, 200), ledgerTx, kid.id(), me.familyId())
+                .update();
+        walletChanged(me.familyId(), kid.id());
+    }
+
+    private void walletChanged(UUID family, UUID child) {
+        long balance = db.sql("""
+                SELECT COALESCE(SUM(e.amount_minor), 0) FROM demo_wallet_entry e
+                JOIN demo_wallet w ON w.id = e.wallet_id WHERE w.member_id = ? AND w.family_id = ?
+                """).params(child, family).query(Long.class).single();
+        String currency = db.sql("SELECT currency FROM demo_wallet WHERE member_id = ?").param(child)
+                .query(String.class).optional().orElse("AED");
+        outbox.publish(family, LiveKind.WALLET_CHANGED, child, null,
+                Map.of("balance", MoneyView.of(new Money(balance, currency)).text()));
+    }
+
+    /** The child whose wallet a saved payment put pocket money in; null for any other payment. */
+    private UUID pocketKid(UUID ledgerTx) {
+        return db.sql("""
+                SELECT w.member_id FROM demo_wallet_entry e JOIN demo_wallet w ON w.id = e.wallet_id
+                WHERE e.ledger_transaction_id = ?
+                """).param(ledgerTx).query(UUID.class).optional().orElse(null);
     }
 
     /**
@@ -290,12 +363,17 @@ public class AccountService {
     @Transactional
     public void deletePayment(CurrentMember me, UUID id) {
         requireParent(me);
+        UUID kid = pocketKid(id);
         db.sql("UPDATE ledger_transaction SET duplicate_of_id = NULL WHERE duplicate_of_id = ? AND family_id = ?")
                 .params(id, me.familyId()).update();
+        // Pocket money: the wallet entry goes with it (ON DELETE CASCADE)
         int gone = db.sql("DELETE FROM ledger_transaction WHERE id = ? AND family_id = ? AND source = 'MANUAL'")
                 .params(id, me.familyId()).update();
         if (gone == 0) {
             throw new ApiException(HttpStatus.NOT_FOUND, "That payment isn't there any more");
+        }
+        if (kid != null) {
+            walletChanged(me.familyId(), kid);
         }
     }
 
@@ -392,7 +470,13 @@ public class AccountService {
         }
         String category = p.move() ? (to.isCard() ? "CARD_PAYMENT" : "TRANSFER")
                 : in.category() == null ? p.category() : in.category().toUpperCase(Locale.ROOT);
-        if (!p.move() && !CATEGORIES.contains(category)) {
+        boolean pocket = POCKET_MONEY.equals(p.category());
+        if (pocket != POCKET_MONEY.equals(category)) {
+            throw new ApiException(HttpStatus.BAD_REQUEST, pocket
+                    ? "This is pocket money in a child's wallet. To change what it was, tap Undo and add it again"
+                    : "Pocket money is given from the + button, Give pocket money, so it reaches the child's wallet");
+        }
+        if (!p.move() && !pocket && !CATEGORIES.contains(category)) {
             throw new ApiException(HttpStatus.BAD_REQUEST, "Pick one of: " + String.join(", ", CATEGORIES));
         }
         String merchant = in.merchant() == null ? p.merchant() : in.merchant().isBlank() ? null : in.merchant().trim();
@@ -415,9 +499,18 @@ public class AccountService {
                         to == null ? null : to.id(), hash(p.memberId() == null ? me.memberId() : p.memberId(), date, amount, description),
                         boxChanged, id, me.familyId())
                 .update();
+        if (pocket) {
+            // The child's wallet gets the new amount too
+            db.sql("UPDATE demo_wallet_entry SET amount_minor = ? WHERE ledger_transaction_id = ?")
+                    .params(amount.minor(), id).update();
+            UUID kid = pocketKid(id);
+            if (kid != null) {
+                walletChanged(me.familyId(), kid);
+            }
+        }
         // The bill this paid (if any) is matched again from the new details
         db.sql("DELETE FROM commitment_paid WHERE ledger_transaction_id = ?").param(id).update();
-        BillMatch.Match bill = to != null ? null
+        BillMatch.Match bill = to != null || pocket ? null
                 : billPayments.markFrom(me.familyId(), me.memberId(), id, date, amount.minor(), description, merchant);
         Snapshot s = facts.load(me.familyId());
         AccountFact fromAfter = account(s, from.id());

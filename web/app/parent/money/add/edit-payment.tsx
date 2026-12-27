@@ -89,7 +89,7 @@ export function EditPayment({ id }: { id: string }) {
           ? { amount: amount.trim(), occurredOn: date, paidFromAccountId: from, category, merchant: where.trim(), description: where.trim() || label }
           : { category, merchant: where.trim() };
       const r = await core.changePayment(p.id, body);
-      const budget = p.move ? "" : ` It now counts in ${PAYMENT_CATEGORIES.find((c) => c.key === r.category)?.label ?? r.category}${r.category === "DEBT" || r.category === "OTHER" ? ", which has no monthly budget" : ""}.`;
+      const budget = p.move ? "" : r.category === "POCKET_MONEY" ? " The child's wallet has the same amount." : ` It now counts in ${PAYMENT_CATEGORIES.find((c) => c.key === r.category)?.label ?? r.category}${r.category === "DEBT" || r.category === "OTHER" || r.category === "CHARITY" ? ", which has no monthly budget" : ""}.`;
       setSaved(`Saved: ${r.amount.text}, paid from ${r.paidFrom}.${budget} Budgets and balances are updated.${r.billPaid ? ` ${r.billPaid}` : ""}`);
       setWarning(r.warning);
       setP({ ...p, category: r.category, amount: r.amount, occurredOn: date, paidFromAccountId: from, transferToAccountId: to || null });
@@ -130,7 +130,12 @@ export function EditPayment({ id }: { id: string }) {
           <input inputMode="decimal" value={amount} onChange={(e) => setAmount(e.target.value)} disabled={!full} required />
         </label>
 
-        {!p.move && (
+        {p.category === "POCKET_MONEY" && (
+          <p className="muted" style={{ margin: 0 }}>
+            Pocket money in a child&apos;s wallet. A new amount changes the wallet too; taking it back takes it out of the wallet.
+          </p>
+        )}
+        {!p.move && p.category !== "POCKET_MONEY" && (
           <fieldset style={{ border: 0, padding: 0, margin: 0, display: "grid", gap: 4 }}>
             <legend className="muted" style={{ marginBottom: 4 }}>Which budget is it?</legend>
             <div className="chips" style={{ marginBottom: 0 }}>

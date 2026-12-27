@@ -105,7 +105,9 @@ _TOOLS: dict[str, tuple[str, dict, set[str], bool]] = {
         "400 aed\", \"taxi to the airport 85 on Sara's card\", \"hotel 1,450 yesterday\". It is saved straight away "
         "and counts toward this month's budget; the parent can tap Undo. Use it whenever a parent tells you they paid "
         "or bought something with a price. Also for money moved between their own boxes, e.g. \"took 500 cash out "
-        "of ENBD\", \"paid the Visa bill 3,000 from ENBD\": saved as a move, never as spending. Not for money "
+        "of ENBD\", \"paid the Visa bill 3,000 from ENBD\": saved as a move, never as spending. Also for pocket money "
+        "given to a child, e.g. \"gave Layla 50 pocket money cash\" (it goes into the child's wallet), and for "
+        "charity, e.g. \"donated 200 to the Red Crescent\", \"zakat 1,000 from ENBD\". Not for money "
         "coming in, a question, or something they plan to buy.",
         "the parent's own words, with the price, what it was for and what paid for it if they said"),
         {"PARENT"}, True),
