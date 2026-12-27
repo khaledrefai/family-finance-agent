@@ -462,7 +462,25 @@ export const goldApi = {
   wealth: () => call<Wealth>("/api/wealth"),
 };
 
+/** GET /api/overview: the big picture on Today. Every figure and the next step are worked out by the core. */
+export interface Overview {
+  hasBalance: boolean;
+  have: MoneyView;
+  owedOnCards: MoneyView;
+  cards: number;
+  spent: MoneyView;
+  budgeted: MoneyView;
+  spentPercent: number;
+  overBudget: boolean;
+  saved: MoneyView;
+  savedTarget: MoneyView;
+  savedPercent: number;
+  goals: number;
+  next: { kind: string; title: string; text: string; button: string | null; href: string | null; tone: "bad" | "warn" | "ok" };
+}
+
 export const core = {
+  overview: () => call<Overview>("/api/overview"),
   cashflow: () => call<Cashflow>("/api/plan/cashflow"),
   /** "Yes, it's in": this pay day's money has reached the account, so the balance already holds it. */
   /** {@code accountId}: where it landed, to add it to that running balance; left out = the typed balance holds it. */
