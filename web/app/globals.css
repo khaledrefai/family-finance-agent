@@ -700,6 +700,19 @@ body:has(.kid-app .young) { --kid-a: #b54d08; --kid-a-wash: #ffe6d1; }
 }
 .toast a { display: flex; gap: 10px; flex: 1; color: inherit; text-decoration: none; font-size: 14px; line-height: 1.4; }
 .toast button.text { color: var(--on-ink); min-height: 32px; padding: 0 8px; font-size: 20px; line-height: 1; text-decoration: none; }
+/* "Saved": the green message after a form saves. It sits at the top so it never covers the tab bar's live news. */
+.toast.saved-toast {
+  top: calc(12px + env(safe-area-inset-top)); bottom: auto; z-index: 40; align-items: center;
+  background: var(--approved-wash); color: var(--approved); border: 1px solid var(--approved);
+  box-shadow: 0 10px 28px rgb(0 0 0 / 0.16); animation: saved-in 0.25s ease-out;
+}
+.toast.saved-toast button.text { color: var(--approved); }
+.saved-tick { flex: none; display: inline-grid; place-items: center; width: 28px; height: 28px; border-radius: 99px; background: var(--approved); color: var(--approved-wash); }
+.saved-link { color: inherit; font-weight: 600; text-decoration: underline; }
+@keyframes saved-in { from { opacity: 0; transform: translate(-50%, -12px); } to { opacity: 1; transform: translate(-50%, 0); } }
+/* The line under a form that says it saved, in green so it is seen */
+.saved-line { margin: 0; padding: 8px 12px; border-radius: var(--radius-field); background: var(--approved-wash); color: var(--approved); font-size: 14px; line-height: 1.4; }
+.saved-line a { color: inherit; font-weight: 600; }
 @keyframes toast-in { from { opacity: 0; transform: translate(-50%, 12px); } to { opacity: 1; transform: translate(-50%, 0); } }
 
 .live-dot { display: inline-flex; align-items: center; gap: 6px; font-size: var(--step--1); color: var(--ink-soft); }
@@ -719,7 +732,7 @@ body:has(.kid-app .young) { --kid-a: #b54d08; --kid-a-wash: #ffe6d1; }
 .wallet.changed { animation: wallet-glow 2.4s ease-out; }
 @keyframes wallet-glow { 0% { box-shadow: 0 0 0 0 var(--approved); } 25% { box-shadow: 0 0 0 6px var(--approved-wash); } 100% { box-shadow: 0 0 0 0 transparent; } }
 @media (prefers-reduced-motion: reduce) {
-  .toast, .wallet.changed { animation: none; }
+  .toast, .toast.saved-toast, .wallet.changed { animation: none; }
 }
 
 /* "Why this?" in the top corner of a waiting slip, where the stamp will land */

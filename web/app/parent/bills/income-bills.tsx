@@ -8,6 +8,7 @@ import { changeApi, CommitmentView, IncomeView, setupApi, typed } from "@/lib/se
 import { BillAddForm, HOW_OFTEN, IncomeAddForm, RemoveButton, today } from "../../plan-forms";
 import { Back, Loading, Masthead, TRUST } from "../../ui";
 import { useSession } from "../../use-session";
+import { savedNote } from "@/lib/saved";
 
 // Income and big bills after setup: change a pay rise, a new rent, a loan paid off. Each change is a parent's tap
 // (PUT and DELETE on /api/plan/income and /api/plan/commitments); the plan, budgets room and buckets re-run from it.
@@ -44,7 +45,7 @@ export function IncomeBills({ embedded = false, onChanged }: { embedded?: boolea
 
   const done = async (text: string) => {
     setEditing(null);
-    setNote(text);
+    setNote(savedNote(text));
     await load();
     onChanged?.();
     // What the change did to the money buckets, in the core's own amounts (no sums here)
@@ -55,7 +56,7 @@ export function IncomeBills({ embedded = false, onChanged }: { embedded?: boolea
           const was = split.buckets.find((x) => x.kind === b.kind);
           return was && was.amount.minor !== b.amount.minor ? [`${b.label} ${b.amount.text} (was ${was.amount.text})`] : [];
         });
-        if (moved.length) setNote(`${text} The money buckets now give ${moved.join(", ")}.`);
+        if (moved.length) setNote(savedNote(`${text} The money buckets now give ${moved.join(", ")}.`));
       }
       setSplit(after);
     } catch {

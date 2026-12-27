@@ -6,6 +6,7 @@ import { day } from "@/lib/live";
 import { Answers, interviewApi, InterviewDraft, Login, typed } from "@/lib/setup";
 import { HOW_OFTEN, today } from "../plan-forms";
 import { TRUST } from "../ui";
+import { showSaved } from "@/lib/saved";
 
 // The setup interview: a few questions about the family first, then one draft of everything (logins, income, bills,
 // budgets) for the parent to check. The Planner picks how roomy each budget starts and says why; the core works out
@@ -382,6 +383,7 @@ function Review({ draft, answers, onBack, onDone }: { draft: InterviewDraft; ans
         pocket: Object.entries(pocket).map(([key, weekly]) => ({ key, weekly })),
         logins: Object.values(logins),
       });
+      showSaved("Saved. Your family plan is set up.");
       onDone();
     } catch (err) {
       setError((err as Error).message);

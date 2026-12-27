@@ -6,6 +6,7 @@ import { askFor, askMeals, MealPlan, MealsBoard, mealsApi, Night, PlanAsk, Shopp
 import { useLiveEvents } from "@/lib/live-stream";
 import { Back, Loading, Masthead, TRUST, WhySheet, UaeOnlyNote } from "../../../ui";
 import { useSession, useUaeFeatures } from "../../../use-session";
+import { savedNote } from "@/lib/saved";
 
 // The week's dinners and the shopping list. A parent marks the busy nights (delivery) and says what the family would
 // like; the Planner reads it and the core plans: dinners that suit everyone (allergy rules, vegetarian, dislikes),
@@ -139,7 +140,7 @@ function MealsPageLive() {
     setSaving(true);
     try {
       const s = await mealsApi.save(askFor(plan));
-      setSaved(`Saved for ${s.weekLabel}. The family can see what's for dinner; the kids don't see prices.`);
+      setSaved(savedNote(`Saved for ${s.weekLabel}. The family can see what's for dinner; the kids don't see prices.`));
       await load();
     } catch (e) {
       setError((e as Error).message);

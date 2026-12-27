@@ -6,6 +6,7 @@ import { useRef, useState } from "react";
 import { findings as sampleFindings } from "@/lib/sample";
 import { Doc, docName, docs, docState, Finding, useAccounts, useLive } from "@/lib/live";
 import { AccountPicker } from "../../ui";
+import { savedNote } from "@/lib/saved";
 
 // Money > Uploads: a parent uploads a receipt or a statement, the Bookkeeper reads it into a draft, and the
 // document page shows that draft to check and confirm. Below: what the engine found in the family's payments
@@ -82,7 +83,7 @@ export function Uploads({ enabled, demo }: { enabled: boolean; demo: boolean }) 
   async function decide(f: Finding, action: "DUPLICATE" | "KEEP" | "ADD" | "IGNORE") {
     try {
       found.setData(await docs.decide(f.key, action));
-      setDone(action === "KEEP" || action === "IGNORE" ? "Left as it is." : ACTIONS[f.kind].done);
+      setDone(savedNote(action === "KEEP" || action === "IGNORE" ? "Left as it is." : ACTIONS[f.kind].done));
     } catch (err) {
       setError((err as Error).message);
     }

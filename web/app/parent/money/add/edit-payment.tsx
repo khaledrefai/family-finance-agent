@@ -6,6 +6,7 @@ import { cur } from "@/lib/api";
 import { core, EditablePayment, PAYMENT_CATEGORIES, useAccounts } from "@/lib/live";
 import { AccountPicker, Back, Icon, Loading, Masthead } from "../../../ui";
 import { useSession } from "../../../use-session";
+import { savedNote, showSaved } from "@/lib/saved";
 
 // Change a saved payment (Add spending ?edit=<id>): its budget, amount, date, shop and what paid it, or a move's
 // amount, date and boxes. The core (PATCH /api/payments/{id}) saves it, and budgets, box balances and card bills
@@ -90,7 +91,7 @@ export function EditPayment({ id }: { id: string }) {
           : { category, merchant: where.trim() };
       const r = await core.changePayment(p.id, body);
       const budget = p.move ? "" : r.category === "POCKET_MONEY" ? " The child's wallet has the same amount." : ` It now counts in ${PAYMENT_CATEGORIES.find((c) => c.key === r.category)?.label ?? r.category}${r.category === "DEBT" || r.category === "OTHER" || r.category === "CHARITY" ? ", which has no monthly budget" : ""}.`;
-      setSaved(`Saved: ${r.amount.text}, paid from ${r.paidFrom}.${budget} Budgets and balances are updated.${r.billPaid ? ` ${r.billPaid}` : ""}`);
+      setSaved(savedNote(`Saved: ${r.amount.text}, paid from ${r.paidFrom}.${budget} Budgets and balances are updated.${r.billPaid ? ` ${r.billPaid}` : ""}`));
       setWarning(r.warning);
       setP({ ...p, category: r.category, amount: r.amount, occurredOn: date, paidFromAccountId: from, transferToAccountId: to || null });
     } catch (err) {
@@ -107,6 +108,7 @@ export function EditPayment({ id }: { id: string }) {
     try {
       await core.undoPayment(p.id);
       setGone(true);
+      showSaved("Done. The payment is taken back.");
     } catch (err) {
       setError((err as Error).message);
     } finally {
@@ -178,7 +180,7 @@ export function EditPayment({ id }: { id: string }) {
 
         <button type="submit" disabled={busy}>{busy ? "Saving…" : "Save the change"}</button>
         {error && <p className="error" role="alert">{error}</p>}
-        {saved && <p className="muted" role="status">{saved}</p>}
+        {saved && <p className="saved-line" role="status">{saved}</p>}
         {warning && <p className="warn-line" role="alert"><Icon name="warn" size={16} /><span>{warning}</span></p>}
       </form>
 

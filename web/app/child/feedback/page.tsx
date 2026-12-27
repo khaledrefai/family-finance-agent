@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useState } from "react";
 import { feedbackApi, KID_LIKES } from "@/lib/feedback";
+import { showSaved } from "@/lib/saved";
 import { BuddySays, Camel } from "../kid-ui";
 import { Loading } from "../../ui";
 import { useSession } from "../../use-session";
@@ -45,6 +46,7 @@ export default function KidFeedbackPage() {
     try {
       await feedbackApi.give(rating, comment, "/child/feedback", liked);
       setSent(true);
+      showSaved("Sent. Thank you.");
     } catch (err) {
       setError((err as Error).message);
     } finally {

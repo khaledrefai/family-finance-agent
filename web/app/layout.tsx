@@ -4,6 +4,7 @@ import type { Metadata, Viewport } from "next";
 import "@fontsource-variable/readex-pro/index.css";
 import "@fontsource-variable/baloo-bhaijaan-2/index.css";
 import "./globals.css";
+import { SavedToast } from "./saved-toast";
 import { ServiceWorker } from "./sw-register";
 
 export const metadata: Metadata = {
@@ -28,6 +29,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
       <body>
         <ServiceWorker />
         {children}
+        <SavedToast />
       </body>
     </html>
   );

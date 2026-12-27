@@ -5,6 +5,7 @@ import { useEffect, useState } from "react";
 import { cur } from "@/lib/api";
 import { core, PocketKid, useAccounts } from "@/lib/live";
 import { AccountPicker, Back, Icon, Loading, Masthead } from "../../../ui";
+import { showSaved } from "@/lib/saved";
 import { useSession } from "../../../use-session";
 
 // Give pocket money: the parent picks the child, the amount (their weekly amount from the plan to start with) and
@@ -77,6 +78,7 @@ export default function PocketMoneyPage() {
         text: `Gave ${chosen.name} ${paid.amount.text} from ${paid.paidFrom}. It's in ${chosen.name}'s wallet now${wallet ? ` (${wallet})` : ""}, and ${chosen.name} can see it in the app.`,
       });
       setWarning(paid.warning);
+      showSaved(`Saved. ${chosen.name} got ${paid.amount.text} in their wallet.`);
     } catch (err) {
       setError((err as Error).message);
     } finally {

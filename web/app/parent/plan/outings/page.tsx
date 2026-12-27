@@ -5,6 +5,7 @@ import { askOutings, OutingOption, OutingPlan, OutingsBoard, outingsApi, When } 
 import { useLiveEvents } from "@/lib/live-stream";
 import { Back, Loading, Masthead, TRUST, WhySheet, UaeOnlyNote } from "../../../ui";
 import { useSession, useUaeFeatures } from "../../../use-session";
+import { savedNote } from "@/lib/saved";
 
 // Family outings that fit the fun budget. The top card says where entertainment stands this month. A parent picks
 // the month and says what the family would like (or taps a chip); the Planner reads it and the core plans: each
@@ -104,7 +105,7 @@ function OutingsPageLive() {
     setSaving(true);
     try {
       const s = await outingsApi.save(plan.when, plan.picks.map((p) => p.key));
-      setSaved(`Saved for ${s.monthLabel}. The family can see it; the kids see the places, not the prices.`);
+      setSaved(savedNote(`Saved for ${s.monthLabel}. The family can see it; the kids see the places, not the prices.`));
       await load();
     } catch (e) {
       setError((e as Error).message);

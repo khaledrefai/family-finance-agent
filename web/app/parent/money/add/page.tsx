@@ -8,6 +8,7 @@ import { advice, BudgetLine, BudgetMonth, CardCheck, core, dayLongMonth, PAYMENT
 import { AccountPicker, Back, CardWarning, Icon, Loading, Masthead } from "../../../ui";
 import { useSession } from "../../../use-session";
 import { EditPayment } from "./edit-payment";
+import { showSaved } from "@/lib/saved";
 
 // Add spending: upload a receipt for anything, or type in a payment that has no receipt
 // (a restaurant, a hotel, a taxi). The core stores it with what paid for it (POST /api/payments),
@@ -120,6 +121,7 @@ function AddSpending() {
         setAddedId(moved.id);
         setAdded(`Moved ${moved.amount.text} from ${from} to ${to}. It's your own money moving, so it isn't spending${toCard ? ", and the card's bill is that much smaller" : ""}.`);
         setWarning(moved.warning);
+        showSaved(`Saved. Moved ${moved.amount.text} from ${from} to ${to}.`, { href: `/parent/money/add?edit=${moved.id}`, label: "Change it" });
       } catch (err) {
         setError((err as Error).message);
         return;
@@ -127,6 +129,7 @@ function AddSpending() {
     } else {
       setAddedId(null);
       setAdded(`Moved ${cur()} ${amount.trim()} from ${from} to ${to}. It isn't spending.`);
+      showSaved(`Saved. Moved ${cur()} ${amount.trim()} from ${from} to ${to}.`);
     }
     setAmount("");
   }
@@ -161,6 +164,7 @@ function AddSpending() {
         }
         setAdded(`Added: ${paid.amount.text} for ${what}, paid from ${paid.paidFrom}.${left}${paid.billPaid ? ` ${paid.billPaid}` : ""}`);
         setWarning(paid.warning);
+        showSaved(`Saved: ${paid.amount.text} for ${what}.`, { href: `/parent/money/add?edit=${paid.id}`, label: "Change it" });
       } catch (err) {
         setError((err as Error).message);
         return;
@@ -168,6 +172,7 @@ function AddSpending() {
     } else {
       setAddedId(null);
       setAdded(`Added: ${cur()} ${amount.trim()} for ${what}, paid from ${from}. It counts toward this month's budget.`);
+      showSaved(`Saved: ${cur()} ${amount.trim()} for ${what}.`);
     }
     setAmount("");
     setWhere("");
@@ -229,7 +234,7 @@ function AddSpending() {
         </label>
         <button type="submit" disabled={noAccounts || targets.length < 2 || !moveFrom || !moveTo}>Move it</button>
         {error && <p className="error" role="alert">{error}</p>}
-        {added && <p className="muted" role="status">{added}{addedId && <> <Link href={`/parent/money/add?edit=${addedId}`} className="link">Change it</Link></>}</p>}
+        {added && <p className="saved-line" role="status">{added}{addedId && <> <Link href={`/parent/money/add?edit=${addedId}`} className="link">Change it</Link></>}</p>}
         {warning && <p className="warn-line" role="alert"><Icon name="warn" size={16} /><span>{warning}</span></p>}
       </form>
       ) : (
@@ -275,7 +280,7 @@ function AddSpending() {
         </fieldset>
         <button type="submit" disabled={noAccounts}>Add it</button>
         {error && <p className="error" role="alert">{error}</p>}
-        {added && <p className="muted" role="status">{added}{addedId && <> <Link href={`/parent/money/add?edit=${addedId}`} className="link">Change it</Link></>}</p>}
+        {added && <p className="saved-line" role="status">{added}{addedId && <> <Link href={`/parent/money/add?edit=${addedId}`} className="link">Change it</Link></>}</p>}
         {warning && <p className="warn-line" role="alert"><Icon name="warn" size={16} /><span>{warning}</span></p>}
       </form>
       )}

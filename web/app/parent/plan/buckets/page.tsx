@@ -5,6 +5,7 @@ import { useEffect, useState } from "react";
 import { aed, cur } from "@/lib/api";
 import { Buckets, core, fromBuckets, useBuckets } from "@/lib/live";
 import { changeApi, typed } from "@/lib/setup";
+import { showSaved } from "@/lib/saved";
 import { gold } from "@/lib/sample";
 import { Back, BucketFlow, Loading, Masthead, SampleNote, TRUST } from "../../../ui";
 import { useSession } from "../../../use-session";
@@ -30,6 +31,7 @@ export default function BucketsPage() {
     }
     try {
       setData(fromBuckets(await core.confirmBuckets()));
+      showSaved("Saved. The money buckets are confirmed.");
     } catch (e) {
       setError((e as Error).message);
     }
@@ -190,6 +192,7 @@ function SplitEditor({ onSaved, onCancel }: { onSaved: (b: Buckets) => void; onC
     setError(null);
     try {
       onSaved(await changeApi.bucketAmounts(typedIn));
+      showSaved("Saved. Your bucket amounts are in. Confirm them to use them.");
     } catch (err) {
       setError((err as Error).message);
       setBusy(false);

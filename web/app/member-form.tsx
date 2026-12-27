@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { setupApi } from "@/lib/setup";
+import { showSaved } from "@/lib/saved";
 import { cur } from "@/lib/api";
 
 // Adding the other parent or a child, each with their own login. Used in the first-run setup and on the Family tab.
@@ -27,6 +28,7 @@ export function MemberForm({ role, onCancel, onAdded }: { role: "PARENT" | "CHIL
           ? { age: Number(f.age), consent, goalName: f.goalName || undefined, goalPrice: f.goalPrice || undefined }
           : { email: f.email || undefined }),
       });
+      showSaved(`Saved. ${f.displayName} is added to the family.`);
       onAdded();
     } catch (err) {
       setError((err as Error).message);
