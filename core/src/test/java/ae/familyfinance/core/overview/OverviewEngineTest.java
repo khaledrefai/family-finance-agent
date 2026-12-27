@@ -30,7 +30,7 @@ class OverviewEngineTest {
 
     static Facts facts(List<AccountIn> accounts, List<BudgetIn> budgets, Long free, String pay, List<DueIn> dues,
                        List<RequestIn> waiting) {
-        return new Facts(TODAY, "AED", accounts, aed(3200), aed(5000), budgets,
+        return new Facts(TODAY, "AED", accounts, aed(4100), aed(3200), aed(5000), budgets,
                 List.of(new GoalIn("Summer trip", aed(3600), aed(12000)), new GoalIn("Emergency buffer", aed(5000), aed(5000))),
                 free, pay, dues, waiting);
     }
@@ -45,6 +45,8 @@ class OverviewEngineTest {
         assertThat(o.have().minor()).isEqualTo(aed(14650));
         assertThat(o.owedOnCards().minor()).isEqualTo(aed(2400));
         assertThat(o.cards()).isEqualTo(1);
+        assertThat(o.paidOut().text()).isEqualTo("AED 4,100");
+        assertThat(o.outsideBudgets().text()).isEqualTo("AED 900");
         assertThat(o.spent().text()).isEqualTo("AED 3,200");
         assertThat(o.budgeted().text()).isEqualTo("AED 5,000");
         assertThat(o.spentPercent()).isEqualTo(64);

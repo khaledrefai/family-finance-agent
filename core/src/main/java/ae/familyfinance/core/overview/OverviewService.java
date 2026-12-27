@@ -62,6 +62,7 @@ public class OverviewService {
         }
         List<AccountView> acc = accounts.list(me);
         BudgetEngine.Month month = budgets.month(me);
+        BudgetEngine.AllOut allOut = budgets.allOut(me, java.time.YearMonth.now(clock));
         Cashflow cash = plan.cashflow(me);
         // The family goal (Good life) comes first, as on Today; the emergency buffer and the rest follow
         List<GoalView> goals = plan.goals(me).stream()
@@ -74,7 +75,7 @@ public class OverviewService {
                 acc.stream().map(a -> new AccountIn(a.kind(), a.label(), a.balance().minor(),
                         a.bill() != null && !a.bill().ok(), a.bill() == null ? null : a.bill().dueOn(),
                         a.bill() == null || a.bill().shortBy() == null ? 0 : a.bill().shortBy().minor())).toList(),
-                month.spent().minor(), month.limit().minor(),
+                allOut.total().minor(), month.spent().minor(), month.limit().minor(),
                 month.lines().stream().map(l -> new BudgetIn(l.label(), l.state().name(),
                         l.over() == null ? 0 : l.over().minor(), l.alert())).toList(),
                 goals.stream().map(g -> new GoalIn(g.name(), g.saved().minor(), g.target().minor())).toList(),

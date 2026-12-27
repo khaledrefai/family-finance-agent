@@ -38,8 +38,9 @@ public final class OverviewEngine {
     public record RequestIn(String who, String title, long amountMinor) {
     }
 
-    public record Facts(LocalDate today, String currency, List<AccountIn> accounts, long budgetSpentMinor,
-                        long budgetLimitMinor, List<BudgetIn> budgets, List<GoalIn> goals, Long freeUntilPayMinor,
+    /** {@code paidOutMinor}: everything paid out this month, budgets or not (charity, pocket money, bills marked paid). */
+    public record Facts(LocalDate today, String currency, List<AccountIn> accounts, long paidOutMinor,
+                        long budgetSpentMinor, long budgetLimitMinor, List<BudgetIn> budgets, List<GoalIn> goals, Long freeUntilPayMinor,
                         String payPendingName, List<DueIn> duesBeforePay, List<RequestIn> waiting) {
     }
 
@@ -52,10 +53,12 @@ public final class OverviewEngine {
 
     /**
      * {@code have}: banks and cash together; {@code owedOnCards}: what the cards owe (not taken off {@code have}).
-     * {@code spent}/{@code budgeted}: this month against all budgets. {@code saved}: in the family's goals; that money
+     * {@code paidOut}: everything paid out this month; {@code spent}/{@code budgeted}: the part in budgets against all
+     * budgets; {@code outsideBudgets}: the rest (charity, pocket money, shopping, bills marked paid). {@code saved}: in the family's goals; that money
      * may sit in the same bank accounts, so it is never added to {@code have}.
      */
-    public record Overview(boolean hasBalance, MoneyView have, MoneyView owedOnCards, int cards, MoneyView spent,
+    public record Overview(boolean hasBalance, MoneyView have, MoneyView owedOnCards, int cards, MoneyView paidOut,
+                           MoneyView outsideBudgets, MoneyView spent,
                            MoneyView budgeted, int spentPercent, boolean overBudget, MoneyView saved,
                            MoneyView savedTarget, int savedPercent, int goals, NextStep next) {
     }
@@ -79,6 +82,7 @@ public final class OverviewEngine {
             }
         }
         Money spent = new Money(f.budgetSpentMinor(), cur);
+        Money paidOut = new Money(f.paidOutMinor(), cur);
         Money budgeted = new Money(f.budgetLimitMinor(), cur);
         Money saved = Money.zero(cur);
         Money target = Money.zero(cur);
@@ -86,7 +90,8 @@ public final class OverviewEngine {
             saved = saved.plus(new Money(g.savedMinor(), cur));
             target = target.plus(new Money(g.targetMinor(), cur));
         }
-        return new Overview(hasBalance, MoneyView.of(have), MoneyView.of(owed), cards, MoneyView.of(spent),
+        return new Overview(hasBalance, MoneyView.of(have), MoneyView.of(owed), cards, MoneyView.of(paidOut),
+                MoneyView.of(paidOut.minus(spent).max(Money.zero(cur))), MoneyView.of(spent),
                 MoneyView.of(budgeted), spent.percentOf(budgeted), spent.compareTo(budgeted) > 0 && budgeted.isPositive(),
                 MoneyView.of(saved), MoneyView.of(target), saved.percentOf(target), f.goals().size(),
                 next(f, hasBalance));

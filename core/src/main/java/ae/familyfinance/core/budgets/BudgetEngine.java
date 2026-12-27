@@ -69,6 +69,55 @@ public final class BudgetEngine {
         return new Month(label, daysLeft, MoneyView.of(totalLimit), MoneyView.of(totalSpent), List.copyOf(lines), alerts);
     }
 
+    /** One kind of money out this month: a budget's category, a category with no budget, or the bills marked paid. */
+    public record Out(String category, String label, long spentMinor, int count, Long limitMinor) {
+    }
+
+    /**
+     * {@code budget}: it has a monthly budget ({@code limit} set). {@code sharePercent}: its part of all money out.
+     * BILLS is the bills a parent marked paid with no payment saved behind them.
+     */
+    public record OutGroup(String category, String label, MoneyView spent, int count, boolean budget, MoneyView limit,
+                           int sharePercent) {
+    }
+
+    /**
+     * Everything the parents paid out this month, budgets or not: {@code total} = {@code inBudgets} +
+     * {@code outsideBudgets} + {@code bills}. Moves between the family's own boxes and the kids' own spending are left out.
+     */
+    public record AllOut(String month, String monthLabel, boolean running, MoneyView total, MoneyView inBudgets,
+                         MoneyView budgeted, MoneyView outsideBudgets, MoneyView bills, List<OutGroup> groups) {
+    }
+
+    public static AllOut allOut(List<Out> outs, YearMonth month, boolean running, String currency) {
+        Money zero = Money.zero(currency);
+        Money total = zero, inBudgets = zero, budgeted = zero, outside = zero, bills = zero;
+        for (Out o : outs) {
+            Money spent = new Money(o.spentMinor(), currency);
+            total = total.plus(spent);
+            if (o.limitMinor() != null) {
+                inBudgets = inBudgets.plus(spent);
+                budgeted = budgeted.plus(new Money(o.limitMinor(), currency));
+            } else if ("BILLS".equals(o.category())) {
+                bills = bills.plus(spent);
+            } else {
+                outside = outside.plus(spent);
+            }
+        }
+        Money all = total;
+        List<OutGroup> groups = outs.stream()
+                .filter(o -> o.limitMinor() != null || o.spentMinor() != 0)
+                .sorted(Comparator.comparingLong(Out::spentMinor).reversed().thenComparing(Out::label))
+                .map(o -> new OutGroup(o.category(), o.label(), MoneyView.of(new Money(o.spentMinor(), currency)),
+                        o.count(), o.limitMinor() != null,
+                        o.limitMinor() == null ? null : MoneyView.of(new Money(o.limitMinor(), currency)),
+                        new Money(o.spentMinor(), currency).percentOf(all)))
+                .toList();
+        String label = month.getMonth().getDisplayName(java.time.format.TextStyle.FULL, java.util.Locale.ENGLISH);
+        return new AllOut(month.toString(), label, running, MoneyView.of(total), MoneyView.of(inBudgets),
+                MoneyView.of(budgeted), MoneyView.of(outside), MoneyView.of(bills), groups);
+    }
+
     static Line line(Budget b, Money limit, Money spent, int day, int daysInMonth, int daysLeft, String currency) {
         int percent = spent.percentOf(limit);
         Money left = limit.minus(spent).max(Money.zero(currency));

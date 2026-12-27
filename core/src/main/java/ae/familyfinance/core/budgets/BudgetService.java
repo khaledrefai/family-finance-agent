@@ -95,6 +95,59 @@ public class BudgetService {
         return BudgetEngine.month(budgets, today, currency);
     }
 
+    /**
+     * Everything the parents paid out in one month: every budget (spent or not), every other category they paid for
+     * (charity, pocket money, shopping, ...) and the bills marked paid with no payment saved behind them. The same
+     * payments as the budget bars and the statement: not duplicates, not moves between boxes, not the kids' own spending.
+     */
+    @Transactional(readOnly = true)
+    public BudgetEngine.AllOut allOut(CurrentMember me, YearMonth month) {
+        if (!me.isParent()) {
+            throw new ApiException(HttpStatus.FORBIDDEN, "Only a parent can see the family's budgets");
+        }
+        return allOut(me.familyId(), month);
+    }
+
+    @Transactional(readOnly = true)
+    public BudgetEngine.AllOut allOut(UUID family, YearMonth month) {
+        LocalDate now = LocalDate.now(clock);
+        boolean running = month.equals(YearMonth.from(now));
+        LocalDate to = running ? now : month.atEndOfMonth();
+        LocalDate from = month.atDay(1);
+        String currency = db.sql("SELECT currency FROM family WHERE id = ?").param(family).query(String.class).single();
+        Map<String, Long> limits = new java.util.LinkedHashMap<>();
+        db.sql("""
+                SELECT category, limit_minor FROM budget
+                WHERE family_id = ? AND member_id IS NULL AND period = 'MONTHLY'
+                """).param(family).query((rs, n) -> limits.put(rs.getString(1), rs.getLong(2))).list();
+        Map<String, long[]> spent = new java.util.LinkedHashMap<>();
+        db.sql("""
+                SELECT coalesce(t.category, 'OTHER'), count(*), coalesce(sum(t.amount_minor), 0)
+                FROM ledger_transaction t LEFT JOIN member m ON m.id = t.member_id
+                WHERE t.family_id = ? AND t.direction = 'DEBIT' AND t.duplicate_of_id IS NULL
+                  AND t.transfer_to_account_id IS NULL AND (m.id IS NULL OR m.role = 'PARENT')
+                  AND t.occurred_on BETWEEN ? AND ?
+                GROUP BY 1
+                """).params(family, from, to)
+                .query((rs, n) -> spent.put(rs.getString(1), new long[] {rs.getLong(3), rs.getLong(2)})).list();
+        long[] bills = db.sql("""
+                SELECT count(*), coalesce(sum(p.amount_minor), 0)
+                FROM commitment_paid p JOIN commitment c ON c.id = p.commitment_id
+                WHERE c.family_id = ? AND p.paid_on BETWEEN ? AND ? AND p.amount_minor > 0
+                  AND p.ledger_transaction_id IS NULL
+                """).params(family, from, to).query((rs, n) -> new long[] {rs.getLong(2), rs.getLong(1)}).single();
+        List<BudgetEngine.Out> outs = new ArrayList<>();
+        limits.forEach((c, limit) -> {
+            long[] s = spent.getOrDefault(c, new long[2]);
+            outs.add(new BudgetEngine.Out(c, label(c), s[0], (int) s[1], limit));
+        });
+        spent.forEach((c, s) -> {
+            if (!limits.containsKey(c)) outs.add(new BudgetEngine.Out(c, label(c), s[0], (int) s[1], null));
+        });
+        if (bills[1] > 0) outs.add(new BudgetEngine.Out("BILLS", "Bills paid", bills[0], (int) bills[1], null));
+        return BudgetEngine.allOut(outs, month, running, currency);
+    }
+
     /** One payment in a budget, newest first; {@code items} are the receipt's lines when a receipt is attached. */
     public record Spend(UUID id, LocalDate on, String shop, String description, MoneyView amount, String who,
                         String source, String paidFrom, List<Item> items) {
@@ -103,10 +156,14 @@ public class BudgetService {
     public record Item(String description, MoneyView amount, boolean credit) {
     }
 
-    /** Every payment counted in one budget's bar for one month. {@code spent} is the same number as the bar. */
+    /**
+     * Every payment counted in one budget's bar for one month. {@code spent} is the same number as the bar. For a
+     * category with no budget ({@code budget} false) {@code limit}, {@code left} and {@code over} are zero. BILLS lists
+     * the bills marked paid with no payment saved behind them (their {@code id} is null: nothing to change there).
+     */
     public record Spending(String category, String label, String month, String monthLabel, boolean running,
                            MoneyView limit, MoneyView spent, MoneyView left, MoneyView over, int count,
-                           List<Spend> spends) {
+                           List<Spend> spends, boolean budget) {
     }
 
     /** The months a parent can look back on: this one and the {@value #HISTORY_MONTHS} before it. */
@@ -143,11 +200,18 @@ public class BudgetService {
         LocalDate to = running ? now : month.atEndOfMonth();
         LocalDate from = month.atDay(1);
         String currency = db.sql("SELECT currency FROM family WHERE id = ?").param(family).query(String.class).single();
+        if (!category.matches("[A-Z_]{1,40}")) {
+            throw new ApiException(HttpStatus.NOT_FOUND, "There is no spending like that");
+        }
+        String monthLabel = month.getMonth().getDisplayName(java.time.format.TextStyle.FULL, java.util.Locale.ENGLISH);
+        if (category.equals("BILLS")) {
+            return billsPaid(family, currency, month, monthLabel, running, from, to);
+        }
+        // A category with no budget (charity, pocket money, shopping, ...) still lists its payments, with no limit
         Long limitMinor = db.sql("""
                 SELECT limit_minor FROM budget
                 WHERE family_id = ? AND member_id IS NULL AND period = 'MONTHLY' AND category = ?
-                """).params(family, category).query(Long.class).optional()
-                .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "There is no budget for that"));
+                """).params(family, category).query(Long.class).optional().orElse(null);
 
         record Row(UUID id, LocalDate on, String shop, String description, long minor, String who, String source,
                    String docKind, String account, String last4, UUID receipt) {
@@ -165,7 +229,7 @@ public class BudgetService {
                 LEFT JOIN member m ON m.id = t.member_id
                 LEFT JOIN source_document d ON d.id = t.source_document_id
                 LEFT JOIN money_account a ON a.id = t.paid_from_account_id
-                WHERE t.family_id = ? AND t.category = ? AND t.direction = 'DEBIT' AND t.duplicate_of_id IS NULL
+                WHERE t.family_id = ? AND coalesce(t.category, 'OTHER') = ? AND t.direction = 'DEBIT' AND t.duplicate_of_id IS NULL
                   AND t.transfer_to_account_id IS NULL AND (m.id IS NULL OR m.role = 'PARENT')
                   AND t.occurred_on BETWEEN ? AND ?
                 ORDER BY t.occurred_on DESC, t.created_at DESC
@@ -191,11 +255,41 @@ public class BudgetService {
             spends.add(new Spend(r.id(), r.on(), r.shop(), r.description(), MoneyView.of(amount), r.who(),
                     source(r.source(), r.docKind(), r.receipt() != null), paidFrom, items));
         }
-        Money limit = new Money(limitMinor, currency);
-        String monthLabel = month.getMonth().getDisplayName(java.time.format.TextStyle.FULL, java.util.Locale.ENGLISH);
+        if (limitMinor == null && spends.isEmpty()) {
+            throw new ApiException(HttpStatus.NOT_FOUND, "There is no budget for that");
+        }
+        boolean budget = limitMinor != null;
+        Money limit = new Money(budget ? limitMinor : 0, currency);
+        Money zero = Money.zero(currency);
         return new Spending(category, label(category), month.toString(), monthLabel, running, MoneyView.of(limit),
-                MoneyView.of(spent), MoneyView.of(limit.minus(spent).max(Money.zero(currency))),
-                MoneyView.of(spent.minus(limit).max(Money.zero(currency))), spends.size(), List.copyOf(spends));
+                MoneyView.of(spent), MoneyView.of(budget ? limit.minus(spent).max(zero) : zero),
+                MoneyView.of(budget ? spent.minus(limit).max(zero) : zero), spends.size(), List.copyOf(spends), budget);
+    }
+
+    /** Bills a parent marked paid with no payment saved behind them (one paid by a saved payment is in its category). */
+    private Spending billsPaid(UUID family, String currency, YearMonth month, String monthLabel, boolean running,
+                               LocalDate from, LocalDate to) {
+        List<Spend> spends = db.sql("""
+                SELECT c.name, p.paid_on, p.amount_minor, m.display_name, a.label, a.last4
+                FROM commitment_paid p JOIN commitment c ON c.id = p.commitment_id
+                LEFT JOIN member m ON m.id = p.confirmed_by
+                LEFT JOIN money_account a ON a.id = p.account_id
+                WHERE c.family_id = ? AND p.paid_on BETWEEN ? AND ? AND p.amount_minor > 0
+                  AND p.ledger_transaction_id IS NULL
+                ORDER BY p.paid_on DESC, p.confirmed_at DESC
+                """).params(family, from, to)
+                .query((rs, n) -> new Spend(null, rs.getObject(2, LocalDate.class), null, rs.getString(1),
+                        MoneyView.of(new Money(rs.getLong(3), currency)), rs.getString(4), "Marked paid",
+                        rs.getString(5) == null ? null : rs.getString(5) + (rs.getString(6) == null ? "" : " ···" + rs.getString(6)),
+                        List.of()))
+                .list();
+        Money spent = Money.zero(currency);
+        for (Spend sp : spends) {
+            spent = spent.plus(new Money(sp.amount().minor(), currency));
+        }
+        Money zero = Money.zero(currency);
+        return new Spending("BILLS", "Bills paid", month.toString(), monthLabel, running, MoneyView.of(zero),
+                MoneyView.of(spent), MoneyView.of(zero), MoneyView.of(zero), spends.size(), spends, false);
     }
 
     /** Where a payment came from, in the parent's words. */

@@ -27,6 +27,12 @@ public class BudgetController {
         return budgets.month(CurrentMember.from(jwt));
     }
 
+    /** Everything paid out in one month (this one by default): budgets, other categories and bills marked paid. */
+    @GetMapping("/all-out")
+    public BudgetEngine.AllOut allOut(@AuthenticationPrincipal Jwt jwt, @RequestParam(required = false) String month) {
+        return budgets.allOut(CurrentMember.from(jwt), budgets.month(month));
+    }
+
     /** Every payment in one budget this month (or one of the 3 before): what the bar adds up, with receipt lines. */
     @GetMapping("/{category}/spending")
     public Spending spending(@AuthenticationPrincipal Jwt jwt, @PathVariable String category,

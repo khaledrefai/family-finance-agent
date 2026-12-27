@@ -29,7 +29,7 @@ function Spending() {
     return (
       <div className="stack">
         {back}
-        <p className="error" role="alert">This budget&apos;s payments didn&apos;t load. Try again in a moment.</p>
+        <p className="error" role="alert">These payments didn&apos;t load. Try again in a moment.</p>
       </div>
     );
   }
@@ -46,11 +46,13 @@ function Spending() {
 
       <section className="card strong" style={{ display: "grid", gap: 4 }}>
         <div className="row" style={{ padding: 0, fontSize: 16 }}>
-          <span>Spent</span>
-          <b className={over ? "over" : undefined}>{page.spent.text} of {page.limit.text}</b>
+          <span>{page.budget ? "Spent" : "Paid"}</span>
+          <b className={over ? "over" : undefined}>{page.budget ? `${page.spent.text} of ${page.limit.text}` : page.spent.text}</b>
         </div>
         <p className={over ? "over" : "muted"} style={{ margin: 0, fontSize: 14 }}>
-          {over ? `Over the budget by ${page.over.text}` : `${page.left.text} left${page.running ? " this month" : ""}`}
+          {!page.budget
+            ? page.category === "BILLS" ? "Bills you marked paid. A bill paid with a saved payment is listed under its budget." : "No monthly budget for this. It still counts in everything paid out."
+            : over ? `Over the budget by ${page.over.text}` : `${page.left.text} left${page.running ? " this month" : ""}`}
         </p>
       </section>
 
@@ -61,7 +63,7 @@ function Spending() {
           </p>
         ) : (
           <div className="rows">
-            {page.spends.map((s) => <SpendRow key={s.id} s={s} />)}
+            {page.spends.map((s, n) => <SpendRow key={s.id ?? `bill-${n}`} s={s} />)}
           </div>
         )}
         <p className="trust" style={{ marginTop: 8 }}>
@@ -87,8 +89,10 @@ function SpendRow({ s }: { s: BudgetSpend }) {
       </div>
       {s.shop && s.description !== s.shop && <span style={{ fontSize: 14 }}>{s.description}</span>}
       <span className="muted">{meta}</span>
-      <Link href={`/parent/money/add?edit=${s.id}`} className="link" style={{ fontSize: 14, justifySelf: "start" }}
-        aria-label={`Change ${name}, ${s.amount.text}`}>Change</Link>
+      {s.id && (
+        <Link href={`/parent/money/add?edit=${s.id}`} className="link" style={{ fontSize: 14, justifySelf: "start" }}
+          aria-label={`Change ${name}, ${s.amount.text}`}>Change</Link>
+      )}
       {s.items.length > 0 && (
         <details className="more">
           <summary>{s.items.length === 1 ? "1 line on the receipt" : `${s.items.length} lines on the receipt`}</summary>
