@@ -64,6 +64,34 @@ public class WalletService {
         return new WalletView(who, o.name(), MoneyView.of(new Money(balance, o.currency())), true, recent);
     }
 
+    /** One child a parent can give pocket money to: their weekly amount from the plan (null if none) and wallet now. */
+    public record PocketKid(UUID memberId, String name, MoneyView weekly, MoneyView balance) {
+    }
+
+    /** The family's kids, for Give pocket money. Parents only. */
+    @Transactional(readOnly = true)
+    public List<PocketKid> pocketKids(CurrentMember me) {
+        if (!me.isParent()) {
+            throw new ApiException(HttpStatus.FORBIDDEN, "Only a parent gives pocket money");
+        }
+        String currency = db.sql("SELECT currency FROM family WHERE id = ?").param(me.familyId()).query(String.class).single();
+        return db.sql("""
+                SELECT m.id, m.display_name,
+                       (SELECT SUM(CASE WHEN b.period = 'WEEKLY' THEN b.limit_minor ELSE b.limit_minor * 12 / 52 END)
+                        FROM budget b WHERE b.family_id = m.family_id AND b.member_id = m.id AND b.category = 'POCKET_MONEY'),
+                       (SELECT COALESCE(SUM(e.amount_minor), 0) FROM demo_wallet_entry e
+                        JOIN demo_wallet w ON w.id = e.wallet_id WHERE w.member_id = m.id)
+                FROM member m WHERE m.family_id = ? AND m.role = 'CHILD' AND m.active ORDER BY m.created_at, m.display_name
+                """).param(me.familyId())
+                .query((rs, n) -> {
+                    long weekly = rs.getLong(3);
+                    boolean none = rs.wasNull() || weekly <= 0;
+                    return new PocketKid(rs.getObject(1, UUID.class), rs.getString(2),
+                            none ? null : MoneyView.of(new Money(weekly, currency)),
+                            MoneyView.of(new Money(rs.getLong(4), currency)));
+                }).list();
+    }
+
     /** A kid's own goal jar whose name is in what they asked for ("Headphones" in "Sony WH-CH720N headphones"). */
     public record Jar(UUID goalId, String name, long savedMinor) {
     }

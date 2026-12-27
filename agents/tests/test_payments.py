@@ -211,3 +211,59 @@ def test_a_kind_no_budget_covers_says_so(fake_core):
     res = TestClient(app).post("/chat", json={"message": "hotel in Hatta 900"}, headers=AUTH).json()
     assert fake_core.payments and fake_core.payments[0]["category"] == "HOTEL"
     assert "No monthly budget counts hotel." in res["reply"]
+
+
+# ---------------------------------------------------------------- pocket money and charity (khaled 2026-12-27)
+
+@pytest.mark.parametrize("message, expected", [
+    ("donated 200 to the Red Crescent", "CHARITY"),
+    ("zakat 1,000 from ENBD", "CHARITY"),
+    ("gave 50 to charity", "CHARITY"),
+    ("sadaqah 20 cash", "CHARITY"),
+])
+def test_charity_is_its_own_kind(message, expected):
+    assert payments.is_payment(message)
+    assert payments.read_payments(message)[0].category == expected
+
+
+@pytest.mark.parametrize("message, yes", [
+    ("gave Layla 50 pocket money", True),
+    ("gave Adam his weekly pocket money 30 cash", True),
+    ("paid Layla's allowance 60 from ENBD", True),
+    ("Layla's pocket money should be 60 a week", False),
+    ("How much pocket money did Layla get?", False),
+    ("set Adam's pocket money to 40", False),
+    ("give Layla 50 pocket money every week", False),
+])
+def test_pocket_money_given_is_told_apart_from_a_plan(message, yes):
+    assert payments.is_pocket_money(message) is yes
+
+
+def test_pocket_money_said_in_chat_goes_to_that_childs_wallet(fake_core):
+    as_parent(fake_core)
+    res = TestClient(app).post("/chat", json={"message": "gave Layla 50 pocket money"}, headers=AUTH).json()
+
+    assert fake_core.payments == [{"amount": "50", "description": "Pocket money for Layla", "category": "POCKET_MONEY",
+                                   "paidFromAccountId": CASH, "forMemberId": MEMBERS[2]["id"]}]
+    assert res["reply"].startswith("Gave Layla AED 50 pocket money from")
+    assert "Layla's wallet" in res["reply"]
+
+
+def test_pocket_money_from_a_named_account(fake_core):
+    as_parent(fake_core)
+    TestClient(app).post("/chat", json={"message": "paid Adam's allowance 30 from ENBD"}, headers=AUTH)
+    assert fake_core.payments[0]["paidFromAccountId"] == ENBD
+    assert fake_core.payments[0]["forMemberId"] == MEMBERS[3]["id"]
+
+
+def test_pocket_money_with_no_child_named_asks_which(fake_core):
+    as_parent(fake_core)
+    res = TestClient(app).post("/chat", json={"message": "gave 50 pocket money cash"}, headers=AUTH).json()
+    assert fake_core.payments == []
+    assert "Layla or Adam" in res["reply"]
+
+
+def test_charity_said_in_chat_is_recorded_as_charity(fake_core):
+    as_parent(fake_core)
+    TestClient(app).post("/chat", json={"message": "donated 200 to the Red Crescent"}, headers=AUTH)
+    assert fake_core.payments[0]["category"] == "CHARITY"

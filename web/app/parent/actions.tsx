@@ -13,6 +13,8 @@ type Action = { href: string; icon: Parameters<typeof Icon>[0]["name"]; title: s
 const ACTIONS: Action[] = [
   { href: "/parent/money/add", icon: "pen", title: "Add spending", text: "Type a payment, or say it" },
   { href: "/parent/bills", icon: "receipt", title: "Pay a bill", text: "Pick a bill and mark it paid" },
+  { href: "/parent/money/pocket", icon: "gift", title: "Give pocket money", text: "From your account into your child's wallet" },
+  { href: "/parent/money/add?category=CHARITY", icon: "heart", title: "Give to charity", text: "Record a donation, zakat or sadaqah" },
   { href: "/parent/money/add?move=1", icon: "move", title: "Move money", text: "Bank to cash, between accounts, or pay a card" },
   { href: "/parent/bills#pay", icon: "salary", title: "Salary came in", text: "Put it in the account it landed in" },
   { href: "/parent/money#uploads", icon: "upload", title: "Upload a receipt or statement", text: "The app reads it for you" },
@@ -21,7 +23,7 @@ const ACTIONS: Action[] = [
 ];
 
 // Screens where the button would cover the form the parent is filling in, or where it has nothing to add.
-const HIDDEN = ["/parent/ask", "/parent/money/add"];
+const HIDDEN = ["/parent/ask", "/parent/money/add", "/parent/money/pocket"];
 
 export function ActionButton() {
   const path = usePathname() ?? "";

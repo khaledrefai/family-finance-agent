@@ -55,9 +55,12 @@ function AddSpending() {
   useEffect(() => {
     if (me) api.members().then(setMembers).catch(() => {});
   }, [me]);
-  // Money > Accounts links here with ?move=1
+  // Money > Accounts links here with ?move=1; the + button's "Give to charity" with ?category=CHARITY
   useEffect(() => {
-    if (new URLSearchParams(window.location.search).get("move") === "1") setMoving(true);
+    const q = new URLSearchParams(window.location.search);
+    if (q.get("move") === "1") setMoving(true);
+    const preset = q.get("category");
+    if (preset && PAYMENT_CATEGORIES.some((c) => c.key === preset)) setCategory(preset);
   }, []);
   // A move starts from the bank into cash at home, the most common one. A family with no cash box yet still sees
   // "Cash at home" to move into: it is made (empty) when the move is saved.
@@ -174,6 +177,7 @@ function AddSpending() {
     <div className="stack">
       <Back href="/parent/money" label="Money" />
       <Masthead title="Add spending" sub="Anything the family paid for, with or without a receipt" />
+      <Link href="/parent/money/pocket" className="link">Giving a child pocket money? Give it here so it reaches their wallet</Link>
 
       <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 10 }}>
         <Link href="/parent/money#uploads" className="card" style={{ display: "grid", gap: 6, textDecoration: "none", color: "var(--ink)" }}>
@@ -237,7 +241,7 @@ function AddSpending() {
         <BudgetPicker value={category} onChange={setCategory} budgets={budgetsLive ? budgets : null} amount={amount} />
         <label>
           Where
-          <input placeholder="Family dinner, Dubai Marina" value={where} onChange={(e) => setWhere(e.target.value)} />
+          <input placeholder={category === "CHARITY" ? "Emirates Red Crescent, zakat, sadaqah" : "Family dinner, Dubai Marina"} value={where} onChange={(e) => setWhere(e.target.value)} />
         </label>
         <label>
           Date

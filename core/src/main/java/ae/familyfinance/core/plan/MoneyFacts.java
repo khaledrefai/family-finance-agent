@@ -394,6 +394,7 @@ public class MoneyFacts {
             case "SHOPPING" -> "Shopping";
             case "HOME" -> "Home";
             case "HEALTH" -> "Health";
+            case "CHARITY" -> "Charity";
             default -> category.charAt(0) + category.substring(1).toLowerCase(java.util.Locale.ROOT).replace('_', ' ');
         };
         return memberName == null ? label : label + ", " + memberName;

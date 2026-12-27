@@ -96,6 +96,15 @@ const ICONS: Record<string, React.ReactNode> = {
       <path d="M13.5 6.5l4 4" />
     </>
   ),
+  // Pocket money: a coin dropping into a hand
+  gift: (
+    <>
+      <circle cx="14" cy="6" r="3" />
+      <path d="M3 15h3l3 2h5a1.5 1.5 0 0 0 0-3h-3" />
+      <path d="M6 15v5h3l6-2 5-3a1.5 1.5 0 0 0-2-2l-4 2" />
+    </>
+  ),
+  heart: <path d="M12 20s-7-4.4-7-10a4 4 0 0 1 7-2.6A4 4 0 0 1 19 10c0 5.6-7 10-7 10z" />,
   tag: (
     <>
       <path d="M3 12.2V4.5A1.5 1.5 0 0 1 4.5 3h7.7l8.3 8.3a1.5 1.5 0 0 1 0 2.1l-7.1 7.1a1.5 1.5 0 0 1-2.1 0z" />

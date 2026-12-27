@@ -22,7 +22,7 @@ import re
 from dataclasses import dataclass, field
 from datetime import date, timedelta
 
-from .core_client import Account, CoreClient, CoreError, Me, NewPayment, Payment
+from .core_client import Account, CoreClient, CoreError, Me, Member, NewPayment, Payment, Role
 from .currency import SIGNS, WORDS
 
 _CURRENCY = WORDS
@@ -47,6 +47,10 @@ _NOT_YET = re.compile(r"\b(plan|planning|budget|limit|under|up to|max|maximum|wa
 _CATEGORY_WORDS: list[tuple[str, tuple[str, ...]]] = [
     # Paying back money owed: no monthly budget counts it (core category DEBT)
     ("DEBT", ("debt", "paid back", "pay back", "paying back", "owed him", "owed her", "owed them", "repaid", "repay")),
+    # Giving: no monthly budget counts it (core category CHARITY)
+    ("CHARITY", ("charity", "charities", "donation", "donations", "donate", "donated", "zakat", "zakah", "sadaqah",
+                 "sadaqa", "sadaka", "red crescent", "dar al ber", "beit al khair", "dubai cares", "mosque",
+                 "orphan", "orphans", "iftar meals", "fitrah", "fitra")),
     ("HOTEL", ("hotel", "resort", "airbnb", "staycation", "chalet")),
     ("GROCERIES", ("grocery", "groceries", "supermarket", "carrefour", "lulu", "spinneys", "waitrose", "union coop",
                    "coop", "choithrams", "vegetables", "fruit", "milk", "bread", "meat", "chicken", "rice",
@@ -70,7 +74,7 @@ _CATEGORY_WORDS: list[tuple[str, tuple[str, ...]]] = [
 
 _LABELS = {"GROCERIES": "Groceries", "EATING_OUT": "Eating out", "ENTERTAINMENT": "Entertainment",
            "TRANSPORT": "Transport", "SHOPPING": "Shopping", "HOTEL": "Hotel", "HEALTH": "Health", "HOME": "Home",
-           "DEBT": "Paying off a debt", "OTHER": "Other"}
+           "CHARITY": "Charity", "DEBT": "Paying off a debt", "POCKET_MONEY": "Pocket money", "OTHER": "Other"}
 
 _FILLER = {
     "i", "we", "i've", "ive", "we've", "just", "spent", "spend", "paid", "pay", "bought", "buy", "got", "had",
@@ -130,11 +134,81 @@ def is_move(message: str) -> bool:
             and not any(p.search(message) for p in (_QUESTION, _WHAT_IF, _MOVE_NOT_YET, _INCOME)))
 
 
+# Pocket money a parent gave a child: "gave Layla 50 pocket money", "Adam's allowance 30 cash". Not a plan
+# ("Layla's weekly pocket money should be 60") or a question.
+_POCKET = re.compile(r"\b(pocket[ -]?money|allowance)\b", re.I)
+_GAVE = re.compile(r"\b(gave|give|given|giving|paid|pay|handed|sent|send|put|topped up)\b", re.I)
+_POCKET_NOT_YET = re.compile(r"\b(plan|planning|going to|will|tomorrow|next|should|set|change|raise|lower|budget|"
+                             r"every|each|per week|a week|per month|a month)\b", re.I)
+
+
+def is_pocket_money(message: str) -> bool:
+    """A parent saying they gave a child pocket money, with an amount."""
+    return (bool(amounts_in(message)) and bool(_POCKET.search(message)) and bool(_GAVE.search(message))
+            and not any(p.search(message) for p in (_QUESTION, _WHAT_IF, _POCKET_NOT_YET)))
+
+
+def kid_named(message: str, kids: list[Member]) -> Member | None:
+    """The one child the words name ("Layla", "layla's"); the only child when the family has one."""
+    text = message.lower()
+    named = [k for k in kids if re.search(rf"\b{re.escape(k.displayName.lower())}(?:'s)?\b", text)]
+    if len(named) == 1:
+        return named[0]
+    return kids[0] if len(kids) == 1 and not named else None
+
+
+def pocket_from(message: str, accounts: list[Account], me: Me) -> Account | None:
+    """What the pocket money was paid from: the box the words name, else cash at home, else the parent's bank."""
+    named = _named(message, accounts)
+    if named is not None:
+        return named
+    cash = next((a for a in accounts if a.kind == "CASH"), None)
+    return cash or _own_bank(accounts, me) or accounts[0]
+
+
+def record_pocket_money(core: CoreClient, me: Me, message: str, today: date, accounts: list[Account]) -> Recorded:
+    """Gives a child pocket money: out of the parent's box, into the child's wallet, counted once."""
+    kids = [m for m in core.members() if m.role is Role.CHILD]
+    if not kids:
+        return Recorded("There are no kids in the family yet. Add a child in Family first.")
+    kid = kid_named(message, kids)
+    if kid is None:
+        names = " or ".join(k.displayName for k in kids)
+        return Recorded(f"Who was the pocket money for, {names}? Say it like \"gave {kids[0].displayName} "
+                        "50 pocket money cash\".")
+    numbers = {w for a in accounts for w in _label_words(a) if w.isdigit()}
+    cleaned = message
+    for number in numbers:
+        cleaned = re.sub(rf"(?:···|\.\.\.)?\b{number}\b", " ", cleaned)
+    amounts = amounts_in(cleaned)
+    if not amounts:
+        return Recorded(f"How much did you give {kid.displayName}? Say it like \"gave {kid.displayName} 50 "
+                        "pocket money\".")
+    account = pocket_from(message, accounts, me)
+    named = _named(message, accounts) is not None
+    saved = core.pay(NewPayment(amount=max(amounts, key=float), description=f"Pocket money for {kid.displayName}",
+                                category="POCKET_MONEY", paidFromAccountId=account.id, occurredOn=when(message, today),
+                                forMemberId=kid.id))
+    where = "cash at home" if account.kind == "CASH" else _account_text(account)
+    lines = [f"Gave {kid.displayName} {saved.amount.text} pocket money from {where}, "
+             f"{_day_text(saved.occurredOn, today)}. It's in {kid.displayName}'s wallet now.",
+             f"It counts once, as it leaves {where}. What {kid.displayName} buys with it is their own "
+             "spending, so no family budget counts it again."]
+    if saved.warning:
+        lines.append(saved.warning)
+    if not named:
+        lines.append(f"I took it from {where}. Paid another way? Tap Undo and tell me again, "
+                     f"like \"gave {kid.displayName} {saved.amount.text.split()[-1]} pocket money from the bank\".")
+    return Recorded("\n".join(lines), [saved])
+
+
 def is_payment(message: str) -> bool:
     """A parent saying something they already paid for, with a price: "groceries 400", "I bought ... with 400 aed".
 
     A question, money coming in, a what-if or a sentence with no clue that money went out is not a payment.
     A move between their own boxes ("took 500 cash out of ENBD") is handled by is_move, not here."""
+    if is_pocket_money(message):
+        return True
     if is_move(message):
         return False
     if not amounts_in(message) or any(p.search(message) for p in (_QUESTION, _INCOME, _WHAT_IF, _NOT_YET)):
@@ -362,6 +436,8 @@ def record(core: CoreClient, me: Me, message: str, today: date) -> Recorded:
     if not accounts:
         return Recorded("I can't record it yet: add a card, an account or cash first in Money, Accounts. "
                         "Then tell me again.")
+    if is_pocket_money(message):
+        return record_pocket_money(core, me, message, today, accounts)
     if is_move(message):
         return record_move(core, me, message, today, accounts)
     account, guessed = paid_from(message, accounts, me)
