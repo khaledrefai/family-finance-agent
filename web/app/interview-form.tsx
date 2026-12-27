@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { InterviewAnswers, MOST_USEFUL, PRICES, TRACK_TODAY } from "@/lib/feedback";
+import { showSaved } from "@/lib/saved";
 
 // The seven short questions, shared by a parent's own feedback page and the public page for demo testers (/feedback).
 // Questions 2 and 6 are optional; the rest need an answer before it can be sent.
@@ -38,6 +39,7 @@ export function InterviewForm({ start, save: send, onSaved, demo = false, childr
     setBusy(true);
     try {
       await send(a);
+      showSaved("Saved. Thank you for your answers.");
       onSaved(a);
     } catch (err) {
       setError((err as Error).message);

@@ -6,6 +6,7 @@ import { Comparison, findPrices, Offer } from "@/lib/prices";
 import { PriceResults, PriceSearching } from "../../../price-results";
 import { AccountPicker, Back, CardWarning, Loading, Masthead, UaeOnlyNote } from "../../../ui";
 import { useSession, useUaeFeatures } from "../../../use-session";
+import { savedNote } from "@/lib/saved";
 
 // Compare prices before a big purchase: say what it is, the core searches the shops and ranks the offers by
 // payable total, then checks the best one against the family's free cash and the card's next bill.
@@ -65,7 +66,7 @@ function ComparePageLive() {
         amount: (o.total.minor / 100).toFixed(2), description: o.title.slice(0, 200), merchant: o.store,
         category: "SHOPPING", paidFromAccountId: paidFrom,
       });
-      setAdded(`Added: ${paid.amount.text} at ${o.store}, paid from ${paid.paidFrom}. It counts toward this month's budget.`);
+      setAdded(savedNote(`Added: ${paid.amount.text} at ${o.store}, paid from ${paid.paidFrom}. It counts toward this month's budget.`));
       setBoughtKeys((m) => ({ ...m, [o.key]: "Added ✓" }));
       setError(null);
     } catch (err) {

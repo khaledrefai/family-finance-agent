@@ -4,6 +4,7 @@ import { useCallback, useEffect, useState } from "react";
 import { cur } from "@/lib/api";
 import { day } from "@/lib/live";
 import { MAX_TAX_PCT, TaxIncome, TaxView, taxApi } from "@/lib/tax";
+import { savedNote } from "@/lib/saved";
 import { Back, Loading, Masthead, TRUST } from "../../../ui";
 import { useSession } from "../../../use-session";
 import { today } from "../../../plan-forms";
@@ -35,7 +36,7 @@ export default function TaxPotPage() {
     setError(null);
     try {
       setV(await f());
-      setNote(said);
+      setNote(savedNote(said));
     } catch (e) {
       setError((e as Error).message);
       throw e;

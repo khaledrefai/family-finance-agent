@@ -8,6 +8,7 @@ import { RemoveButton, today } from "../../../plan-forms";
 import { Back, Loading, Masthead, TRUST } from "../../../ui";
 import { useSession } from "../../../use-session";
 import { cur } from "@/lib/api";
+import { savedNote } from "@/lib/saved";
 
 // Family goals after setup: change a goal's name, amount or date, drop one, or add a new one. A goal's pace (how much
 // a month) is picked on the Plan tab, from the engine's options. Each change is a parent's tap; agents can't do it.
@@ -35,7 +36,7 @@ export default function GoalsPage() {
     setError(null);
     try {
       await changeApi.removeGoal(g.id);
-      setNote(`${g.name} is removed.`);
+      setNote(savedNote(`${g.name} is removed.`));
       setEditing(null);
       await load();
     } catch (e) {
@@ -62,7 +63,7 @@ export default function GoalsPage() {
           {editing === g.id ? (
             <GoalForm goal={g} onCancel={() => setEditing(null)} onRemove={() => removeGoal(g)}
               removeQuestion={`Remove ${g.name}? ${g.monthly ? `Its ${g.monthly.text} a month goes back to spare money.` : ""} What is saved so far stays in the history.`}
-              onSaved={async (name) => { setEditing(null); setNote(`${name} is saved.`); await load(); }} />
+              onSaved={async (name) => { setEditing(null); setNote(savedNote(`${name} is saved.`)); await load(); }} />
           ) : (
             <div className="row" style={{ padding: 0 }}>
               <button type="button" className="quiet" onClick={() => { setEditing(g.id); setAdding(false); setNote(null); }}>Change</button>
@@ -74,7 +75,7 @@ export default function GoalsPage() {
 
       {adding ? (
         <GoalForm onCancel={() => setAdding(false)}
-          onSaved={async (name) => { setAdding(false); setNote(`${name} is added. Pick how fast to save for it.`); await load(); }} />
+          onSaved={async (name) => { setAdding(false); setNote(savedNote(`${name} is added. Pick how fast to save for it.`)); await load(); }} />
       ) : (
         <button type="button" className="quiet" onClick={() => { setAdding(true); setEditing(null); setNote(null); }}>Add a goal</button>
       )}

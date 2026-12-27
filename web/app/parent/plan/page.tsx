@@ -7,6 +7,7 @@ import { core, Goal, PlanOptions, shortText, useAccounts, useBuckets, useMoney }
 import { planOptions as samplePlanOptions, planSplit, planSteps as sampleSteps } from "@/lib/sample";
 import { Loading, Masthead, SampleNote, StackBar, TRUST, WhySheet } from "../../ui";
 import { useSession } from "../../use-session";
+import { savedNote } from "@/lib/saved";
 
 // The family plan: protect commitments, clear the card, build a buffer, then pick the goal's pace.
 // The options come from POST /api/plan/options for the family's Good Life goal, checked by the engine
@@ -77,12 +78,12 @@ export default function PlanPage() {
 
   async function savePace() {
     if (!plan) {
-      setSaved("Saved. The kids will see their goals on their Home screen.");
+      setSaved(savedNote("Saved. The kids will see their goals on their Home screen."));
       return;
     }
     try {
       await core.setPace(plan.goalId, chosen.monthlyText ?? String(chosen.monthlyMinor / 100));
-      setSaved(`Saved. ${plan.goalName} now gets ${chosen.monthlyText} a month.`);
+      setSaved(savedNote(`Saved. ${plan.goalName} now gets ${chosen.monthlyText} a month.`));
     } catch (e) {
       setSaved((e as Error).message);
     }

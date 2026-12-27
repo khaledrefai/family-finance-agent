@@ -9,6 +9,7 @@ import { MemberForm } from "../member-form";
 import { BillAddForm, BudgetsForm, HOW_OFTEN, IncomeAddForm, today } from "../plan-forms";
 import { BucketFlow, Loading, TRUST } from "../ui";
 import { Interview } from "./interview";
+import { showSaved } from "@/lib/saved";
 
 // First-run setup for a new family, one step at a time:
 //   1 Family   the other parent, and the kids with their age and own login (a parent's consent for each child)
@@ -210,6 +211,7 @@ function BankBalance({ parents }: { parents: MemberView[] }) {
     try {
       await setupApi.addBankAccount({ label: f.label, balance: f.balance, ownerId: parents[0]?.id, asOf: today(0) });
       setF({ ...f, balance: "" });
+      showSaved(`Saved. ${f.label} is added.`);
       await load();
     } catch (err) {
       setError((err as Error).message);

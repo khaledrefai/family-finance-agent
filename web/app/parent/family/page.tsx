@@ -14,6 +14,7 @@ import { MemberForm } from "../../member-form";
 import { NotifyCard } from "../../live-ui";
 import { Loading, Masthead, Progress } from "../../ui";
 import { useSession } from "../../use-session";
+import { savedNote } from "@/lib/saved";
 
 // Family: who is in it, the rules the app checks on every request, food profiles, and notifications.
 // Members and rules are live. A parent writes a rule in their own words; the agent drafts it, and it only
@@ -47,7 +48,7 @@ export default function FamilyPage() {
   async function turnOn(r: FamilyRule) {
     try {
       const on = await rulesApi.confirm(r.id);
-      setRuleNote(on.replaces.length ? `On. It replaces "${on.replaces.join('", "')}".` : `On. "${on.label}" is checked from now on.`);
+      setRuleNote(savedNote(on.replaces.length ? `On. It replaces "${on.replaces.join('", "')}".` : `On. "${on.label}" is checked from now on.`));
       await loadRules();
     } catch (err) {
       setRuleNote((err as Error).message);
@@ -57,7 +58,7 @@ export default function FamilyPage() {
   async function turnOff(r: FamilyRule) {
     try {
       await rulesApi.off(r.id);
-      setRuleNote(r.status === "DRAFT" ? "Draft removed." : `Off. "${r.label}" is no longer checked.`);
+      setRuleNote(savedNote(r.status === "DRAFT" ? "Draft removed." : `Off. "${r.label}" is no longer checked.`));
       await loadRules();
     } catch (err) {
       setRuleNote((err as Error).message);
@@ -229,7 +230,7 @@ function KidLogin({ kid, demo }: { kid: MemberView; demo: boolean }) {
     try {
       await api.setKidPassword(kid.id, pw);
       setOpen(false);
-      setNote(`Saved. ${kid.displayName} logs in with ${kid.username} and the new password.`);
+      setNote(savedNote(`Saved. ${kid.displayName} logs in with ${kid.username} and the new password.`));
       setPw("");
     } catch (err) {
       setNote((err as Error).message);
@@ -300,7 +301,7 @@ function FoodProfiles() {
       const next = await mealsApi.profiles(Object.entries(draft).map(([memberId, v]) => ({ memberId, ...v })));
       setProfiles(next);
       setEditing(false);
-      setNote("Saved. The weekly dinners follow it from now on.");
+      setNote(savedNote("Saved. The weekly dinners follow it from now on."));
     } catch (e) {
       setNote((e as Error).message);
     }

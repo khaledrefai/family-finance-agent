@@ -5,6 +5,7 @@ import { api, ApiError } from "@/lib/api";
 import { How, placeApi, PlaceView, Preview } from "@/lib/place";
 import { Back, Loading, Masthead } from "../../../ui";
 import { useSession } from "../../../use-session";
+import { savedNote } from "@/lib/saved";
 
 // Country and currency (route /parent/family/place). A parent picks where the family lives and the currency it
 // counts in. When the currency changes and amounts are already saved, the parent says what those numbers are:
@@ -75,11 +76,11 @@ export default function PlacePage() {
       setPreview(null);
       setError(null);
       const c = p.lastChange;
-      setSaid(c && c.how === "CONVERTED"
+      setSaid(savedNote(c && c.how === "CONVERTED"
         ? `Done. Every saved amount was changed from ${c.fromCurrency} to ${c.toCurrency} at 1 ${c.fromCurrency} = ${c.rate} ${c.toCurrency}.`
         : c && c.how === "SAME_NUMBERS" && c.fromCurrency !== c.toCurrency
           ? `Done. The app now counts in ${c.toCurrency}. The numbers stayed the same.`
-          : `Done. The family is now in ${p.countryName}.`);
+          : `Done. The family is now in ${p.countryName}.`));
     } catch (err) {
       setError((err as Error).message);
     } finally {

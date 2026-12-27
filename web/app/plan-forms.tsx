@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import { aed, cur, uaeFeatures } from "@/lib/api";
 import { MemberView } from "@/lib/api";
 import { CommitmentView, setupApi, Starter, typed } from "@/lib/setup";
+import { showSaved } from "@/lib/saved";
 import { Icon, Loading, TRUST } from "./ui";
 
 // The forms behind the family plan, shared by the first-run setup (/setup) and by the screens that change the plan
@@ -37,6 +38,7 @@ export function IncomeAddForm({ parents, title, quiet, onAdded }: {
       });
       // The next one is most likely the other parent's
       setF({ ...f, name: "Salary", amount: "", baseOverride: "", memberId: parents.find((p) => p.id !== memberId)?.id ?? memberId });
+      showSaved(`Saved. ${f.name} is added.`);
       onAdded();
     } catch (err) {
       setError((err as Error).message);
@@ -121,6 +123,7 @@ export function BillAddForm({ onAdded }: { onAdded: (bill: CommitmentView) => vo
       const bill = await setupApi.addCommitment({ name: f.name, kind: f.kind, amount: f.amount, frequency: f.frequency, nextDueOn: f.nextDueOn,
         estimate: f.kind === "UTILITY", reserved: f.frequency !== "MONTHLY" ? f.reserved || undefined : undefined });
       setF({ ...f, amount: "", reserved: "" });
+      showSaved(`Saved. ${bill.name} is added.`);
       onAdded(bill);
     } catch (err) {
       setError((err as Error).message);
@@ -211,6 +214,7 @@ export function BudgetsForm({ load, lede, saveLabel, onSaved, onBack }: {
         setBusy(false);
         return;
       }
+      showSaved("Saved. The budgets are set.");
       onSaved();
     } catch (err) {
       setError((err as Error).message);

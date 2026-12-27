@@ -6,6 +6,7 @@ import { EMPTY_ANSWERS, feedbackApi, InterviewAnswers } from "@/lib/feedback";
 import { InterviewForm } from "../../interview-form";
 import { Back, Loading, Masthead } from "../../ui";
 import { useSession } from "../../use-session";
+import { savedNote } from "@/lib/saved";
 
 // Feedback for parents: a quick 1-5 rating with a comment (any time, as often as they like), and seven short
 // questions, one of them "Would you pay for this?". One set of answers per parent; answering again replaces it.
@@ -73,7 +74,7 @@ function QuickRating() {
     setBusy(true);
     try {
       await feedbackApi.give(rating, comment, "/parent/feedback");
-      setNote("Thanks! Sent.");
+      setNote(savedNote("Thanks! Sent."));
       setRating(0);
       setComment("");
     } catch (err) {

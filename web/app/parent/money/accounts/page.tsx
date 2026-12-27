@@ -9,6 +9,7 @@ import { AccountKind, accounts as sampleAccounts } from "@/lib/sample";
 import { Loading, SampleNote, TRUST } from "../../../ui";
 import { useSession } from "../../../use-session";
 import { MoneyHeader } from "../money-tabs";
+import { savedNote } from "@/lib/saved";
 
 // Accounts and cards: the bank accounts, credit cards and cash the parents typed in by hand.
 // Every payment records which one it came from, so the engine can forecast each card's next bill
@@ -47,7 +48,7 @@ export default function AccountsPage() {
     e.preventDefault();
     try {
       await core.setBalance(id, balance);
-      setAdded("Balance updated. It's dated today.");
+      setAdded(savedNote("Balance updated. It's dated today."));
       setEditing(null);
       setBalance("");
       reload();
@@ -59,7 +60,7 @@ export default function AccountsPage() {
   async function save(e: React.FormEvent) {
     e.preventDefault();
     if (!live) {
-      setAdded(`Added ${label}.`);
+      setAdded(savedNote(`Added ${label}.`));
       setAdding(false);
       return;
     }
@@ -71,7 +72,7 @@ export default function AccountsPage() {
           statementDay: form.statementDay ? Number(form.statementDay) : null, dueDay: form.dueDay ? Number(form.dueDay) : null,
         }),
       });
-      setAdded(`Added ${label}.`);
+      setAdded(savedNote(`Added ${label}.`));
       setLabel("");
       setForm({ last4: "", balance: "", limit: "", statementDay: "", dueDay: "" });
       setAdding(false);

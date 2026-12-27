@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import { api, cur, uaeFeatures } from "@/lib/api";
 import { jarLabel } from "@/lib/live";
+import { showSaved } from "@/lib/saved";
 import { Comparison, findPrices, Offer } from "@/lib/prices";
 import { AgentChat } from "../../agent-chat";
 import { PriceResults, useSearchStep } from "../../price-results";
@@ -56,6 +57,7 @@ export default function ChildAsk() {
   function told(saved: { status: string; agentSummary?: string }, what: string, at: "offer" | "form") {
     // A family rule can stop a request before it reaches a parent; the core says which rule and why
     const blocked = saved.status === "BLOCKED";
+    if (!blocked) showSaved(`Sent to your parents: "${what}".`);
     setSent({
       at, ok: !blocked,
       text: blocked

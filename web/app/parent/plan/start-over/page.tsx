@@ -7,6 +7,7 @@ import { Counts, FreshPlan, FreshProgress, freshStart } from "@/lib/fresh-start"
 import { Back, BudgetBar, Loading, Masthead, TRUST } from "../../../ui";
 import { useSession } from "../../../use-session";
 import { cur } from "@/lib/api";
+import { savedNote } from "@/lib/saved";
 
 // "Start over": for a family that lost track of where some money went. The parent types what is really in each
 // current account and in cash now; the core works out the spending it can't place (saved as "Not sure where") and a
@@ -70,8 +71,8 @@ export default function StartOverPage() {
       setProgress(s.progress);
       setStep("progress");
       setTyped({});
-      setNote(`Started over. Your balance${accounts!.length > 1 ? "s are" : " is"} saved as of today`
-        + (s.plan.unplaced.minor > 0 ? `, and ${s.plan.unplaced.text} is saved as "Not sure where".` : "."));
+      setNote(savedNote(`Started over. Your balance${accounts!.length > 1 ? "s are" : " is"} saved as of today`
+        + (s.plan.unplaced.minor > 0 ? `, and ${s.plan.unplaced.text} is saved as "Not sure where".` : ".")));
       window.scrollTo({ top: 0 });
     } catch (err) {
       setError((err as Error).message);
@@ -86,7 +87,7 @@ export default function StartOverPage() {
       await freshStart.end();
       setProgress(null);
       setStep("count");
-      setNote("The fresh plan is ended. Your usual budgets carry on.");
+      setNote(savedNote("The fresh plan is ended. Your usual budgets carry on."));
     } catch (err) {
       setError((err as Error).message);
     } finally {

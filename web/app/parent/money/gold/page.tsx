@@ -5,6 +5,7 @@ import { core, dayMonth, dayTime, Gold, goldApi, Purity, sampleGold, useLive } f
 import { Back, Loading, Masthead, SampleNote, TRUST } from "../../../ui";
 import { useSession } from "../../../use-session";
 import { cur, uaeFeatures } from "@/lib/api";
+import { savedNote } from "@/lib/saved";
 
 // Saving in gold: the parents log each purchase, and the engine values the grams at today's price for their
 // purity (GET /api/gold). The app records gold the family already has; it never suggests buying it.
@@ -46,7 +47,7 @@ export default function GoldPage() {
         goalId: goal && goal !== INVEST ? goal : undefined, bucket: goal === INVEST ? "INVEST_ASIDE" : "GOALS",
       });
       setError(null);
-      setSaid(`Logged ${h.grams} g of ${h.purity}, worth ${h.value.text} at today's price.`);
+      setSaid(savedNote(`Logged ${h.grams} g of ${h.purity}, worth ${h.value.text} at today's price.`));
       setForm({ description: "", grams: "", paid: "", boughtOn: "", seller: "", jewellery: false });
       setLogging(false);
       reload();
@@ -60,7 +61,7 @@ export default function GoldPage() {
     try {
       const p = await goldApi.setPrice(purity, price);
       setError(null);
-      setSaid(`Using ${p.perGram.text} a gram for ${p.purity} from now.`);
+      setSaid(savedNote(`Using ${p.perGram.text} a gram for ${p.purity} from now.`));
       setPrice("");
       setPricing(false);
       reload();
