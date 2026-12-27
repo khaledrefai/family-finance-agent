@@ -211,6 +211,31 @@ public class SetupService {
         return new MemberAdded(id, name, role, band, username);
     }
 
+    /**
+     * A parent sets a new password for one of their own children, for when a kid forgets it. Parents' own
+     * passwords are not changed here. The demo family's logins stay as they are, so everyone trying the demo can
+     * still log in.
+     */
+    @Transactional
+    public void setKidPassword(CurrentMember me, UUID kid, String newPassword) {
+        if (!me.isParent()) {
+            throw new ApiException(HttpStatus.FORBIDDEN, "Only a parent can set a child's password");
+        }
+        String role = db.sql("SELECT role FROM member WHERE id = ? AND family_id = ? AND active")
+                .params(kid, me.familyId()).query(String.class).optional()
+                .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "That child is not in your family"));
+        if (!"CHILD".equals(role)) {
+            throw new ApiException(HttpStatus.BAD_REQUEST, "Only a child's password can be set here");
+        }
+        if (db.sql("SELECT is_demo FROM family WHERE id = ?").param(me.familyId()).query(Boolean.class).single()) {
+            throw new ApiException(HttpStatus.CONFLICT,
+                    "In the demo family the kids' passwords stay demo1234, so everyone can try it. "
+                            + "Start your own family to try this.");
+        }
+        password(newPassword, MIN_KID_PASSWORD);
+        db.sql("UPDATE member SET password_hash = ? WHERE id = ?").params(passwords.encode(newPassword), kid).update();
+    }
+
     // ------------------------------------------------------------------ first budgets
 
     /** The engine's starting budgets for this family. Nothing is saved until a parent confirms. */

@@ -18,6 +18,7 @@ import java.util.UUID;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -218,5 +219,50 @@ class SetupIntegrationTest extends PostgresIntegrationTest {
         String omar = login("omar", DemoFamily.PASSWORD);
         getAs("/api/setup", omar).andExpect(jsonPath("$.done").value(true)).andExpect(jsonPath("$.next").value("DONE"));
         getAs("/api/me", omar).andExpect(jsonPath("$.setupDone").value(true));
+    }
+
+    private ResultActions putJson(String url, String token, String body) throws Exception {
+        return mvc.perform(put(url).contentType(MediaType.APPLICATION_JSON).content(body).header("Authorization", token));
+    }
+
+    @Test
+    void a_parent_sees_a_kids_login_name_and_sets_a_new_password() throws Exception {
+        String huda = signUp("hudapw" + tag);
+        JsonNode kid = read(postJson("/api/setup/members", huda, """
+                {"role":"CHILD","displayName":"Mariam","age":12,"username":"mariampw%s","password":"mariam1","consent":true}"""
+                .formatted(tag)).andExpect(status().isCreated()));
+        String kidId = kid.get("id").asText();
+
+        // The parent sees the kid's login name; their own is not listed
+        for (JsonNode m : read(getAs("/api/family/members", huda))) {
+            assertThat(m.get("username").isNull()).isEqualTo(m.get("role").asText().equals("PARENT"));
+            if (m.get("role").asText().equals("CHILD")) {
+                assertThat(m.get("username").asText()).isEqualTo("mariampw" + tag);
+            }
+        }
+
+        // Too short is refused; a good one works and the old one stops working
+        putJson("/api/family/members/" + kidId + "/password", huda, "{\"password\":\"abc\"}").andExpect(status().isBadRequest());
+        putJson("/api/family/members/" + kidId + "/password", huda, "{\"password\":\"camel77\"}").andExpect(status().isNoContent());
+        postJson("/api/auth/login", null, "{\"username\":\"mariampw" + tag + "\",\"password\":\"mariam1\"}")
+                .andExpect(status().isUnauthorized());
+        String mariam = login("mariampw" + tag, "camel77");
+
+        // The kid sees no login names and can't set passwords
+        for (JsonNode m : read(getAs("/api/family/members", mariam))) {
+            assertThat(m.get("username").isNull()).isTrue();
+        }
+        putJson("/api/family/members/" + kidId + "/password", mariam, "{\"password\":\"camel88\"}").andExpect(status().isForbidden());
+
+        // A parent can't set a parent's password here, nor a child's in another family
+        String hudaId = read(getAs("/api/me", huda)).get("memberId").asText();
+        putJson("/api/family/members/" + hudaId + "/password", huda, "{\"password\":\"camel88\"}").andExpect(status().isBadRequest());
+        String omar = login("omar", DemoFamily.PASSWORD);
+        putJson("/api/family/members/" + kidId + "/password", omar, "{\"password\":\"camel88\"}").andExpect(status().isNotFound());
+
+        // The demo family's kids keep demo1234
+        putJson("/api/family/members/" + DemoFamily.LAYLA + "/password", omar, "{\"password\":\"camel88\"}")
+                .andExpect(status().isConflict());
+        login("layla", DemoFamily.PASSWORD);
     }
 }

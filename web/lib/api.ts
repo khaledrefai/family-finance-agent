@@ -48,6 +48,7 @@ export interface MemberView {
   displayName: string;
   role: Role;
   ageBand: string;
+  username: string | null; // a child's login name, only sent to parents
 }
 
 const TOKEN_KEY = "ffa.token";
@@ -121,6 +122,8 @@ export const api = {
     return who;
   },
   members: () => call<MemberView[]>("/api/family/members"),
+  setKidPassword: (id: string, password: string) =>
+    call<void>(`/api/family/members/${id}/password`, { method: "PUT", body: JSON.stringify({ password }) }),
   requests: () => call<SpendingRequest[]>("/api/requests"),
   createRequest: (title: string, amountMinor: number) =>
     call<SpendingRequest>("/api/requests", {

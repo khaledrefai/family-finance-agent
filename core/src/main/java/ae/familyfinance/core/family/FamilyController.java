@@ -52,7 +52,8 @@ public class FamilyController {
                              boolean feedbackAdmin, String plan) {
     }
 
-    public record MemberView(UUID id, String displayName, Role role, AgeBand ageBand) {
+    /** {@code username} is only filled in for a child, and only when a parent asks: kids forget their login name. */
+    public record MemberView(UUID id, String displayName, Role role, AgeBand ageBand, String username) {
     }
 
     @GetMapping("/me")
@@ -66,12 +67,16 @@ public class FamilyController {
                 feedback.isAdmin(current), f.isPlus() ? "PLUS" : "FREE");
     }
 
-    /** Everyone in the family can see who is in it; only names, roles and age bands are shown. */
+    /**
+     * Everyone in the family can see who is in it: names, roles and age bands. A parent also sees each child's
+     * login name, so they can tell a kid who forgot it. Nobody ever sees a password, only a parent can set a new one.
+     */
     @GetMapping("/family/members")
     public List<MemberView> members(@AuthenticationPrincipal Jwt jwt) {
         CurrentMember current = CurrentMember.from(jwt);
         return members.findByFamilyIdOrderByRoleDescDisplayNameAsc(current.familyId()).stream()
-                .map(m -> new MemberView(m.getId(), m.getDisplayName(), m.getRole(), m.getAgeBand()))
+                .map(m -> new MemberView(m.getId(), m.getDisplayName(), m.getRole(), m.getAgeBand(),
+                        current.isParent() && m.getRole() == Role.CHILD ? m.getUsername() : null))
                 .toList();
     }
 

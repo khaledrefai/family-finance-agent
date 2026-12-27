@@ -29,6 +29,8 @@ import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
@@ -71,6 +73,9 @@ public class SetupController {
                              @Size(max = 120) String goalName, @Size(max = 20) String goalPrice) {
     }
 
+    public record PasswordBody(@Size(max = 200) String password) {
+    }
+
     public record BudgetLineBody(@NotNull @Size(max = 40) String category, @Size(max = 20) String amount) {
     }
 
@@ -109,6 +114,15 @@ public class SetupController {
         AgentRunFilter.refuseAgentCall(http, "Only a parent can add someone to the family, in the app");
         return setup.addMember(CurrentMember.from(jwt), new NewMember(b.role(), b.displayName(), b.age(), b.username(),
                 b.password(), b.email(), b.consent(), b.goalName(), b.goalPrice()));
+    }
+
+    /** A parent sets a new password for their child. Never through an agent. */
+    @PutMapping("/api/family/members/{id}/password")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    public void setKidPassword(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID id, @Valid @RequestBody PasswordBody b,
+                               HttpServletRequest http) {
+        AgentRunFilter.refuseAgentCall(http, "Only a parent can set a child's password, in the app");
+        setup.setKidPassword(CurrentMember.from(jwt), id, b.password());
     }
 
     /** The engine's starting budgets and pocket money for this family. Saves nothing. */
