@@ -3,26 +3,27 @@
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import { aed, api, MemberView, plain, cur } from "@/lib/api";
-import { advice as adviceApi, BudgetMonth, CardCheck, core, dayLongMonth, Goal, useAccounts, useLive, useMoney, WaysToSave } from "@/lib/live";
-import { familyGoal, waysToSave } from "@/lib/sample";
+import { advice as adviceApi, BudgetMonth, CardCheck, core, dayLongMonth, Overview, useAccounts, useLive, useMoney, WaysToSave } from "@/lib/live";
+import { waysToSave } from "@/lib/sample";
 import { Chit } from "../chit";
 import { MoneyCheck } from "../money-check";
 import { BellLink } from "../live-ui";
 import { notifyApi, WeekPlan } from "@/lib/push";
 import { useLiveEvents } from "@/lib/live-stream";
-import { CardWarning, Icon, Loading, Masthead, PayFrom, Progress, TRUST, WhySheet } from "../ui";
+import { CardWarning, Icon, Loading, Masthead, PayFrom, TRUST, WhySheet } from "../ui";
 import { useSession } from "../use-session";
 import { FeedbackBanner } from "../feedback-banner";
 import { FreshProgress, freshStart } from "@/lib/fresh-start";
 import { PayArrived } from "./pay-arrived";
 import { BeforePay } from "./before-pay";
 
-// Today answers one question: does anything need me? In this order: what is free until pay day, pay that came in,
+// Today answers one question: does anything need me? In this order: the big picture (what is free until pay day,
+// then money you have, spent against budgets and saved in goals, and the one thing to do next), pay that came in,
 // Needs you (waiting requests, then only the alerts that need a look), what comes out before pay day (Paid on each),
-// one way to save at a time, the family goal in one line, and what was decided (folded until asked for).
+// ways to save (folded until asked for), and what was decided (folded too).
 // A covered bill stays in Coming up; colour only marks what is short or over.
 // The Waiting list updates live: when a kid asks on their phone, it lands here without a reload (week 5).
-// Requests, bills, cards, free cash and the family goal come from the core's money engine.
+// Requests, bills, cards, free cash and the big picture come from the core's money engine.
 // Overspend alerts come from the budget engine, and "Ways to save" from the engine with the Planner's words.
 // The month the summary link names: today's month in the UAE, like the core's clock.
 const THIS_MONTH = new Intl.DateTimeFormat("en-GB", { month: "long", timeZone: "Asia/Dubai" }).format(new Date());
@@ -41,18 +42,23 @@ export default function TodayPage() {
   const [payFrom, setPayFrom] = useState<Record<string, string>>({});
   const [allDecided, setAllDecided] = useState(false);
   const [freeWhy, setFreeWhy] = useState(false);
+  const [showIdeas, setShowIdeas] = useState(false);
 
   const { monthly, bills, raw: cashflow, live: moneyLive, reload: reloadMoney } = useMoney(!!me);
   const { accounts, live: accountsLive } = useAccounts(!!me);
-  const { data: goals } = useLive<Goal[] | null>(() => core.goals(), null, !!me);
+  // The big picture: every figure and the next step come from the core, which also sees the waiting requests
+  const { data: overview, setData: setOverview } = useLive<Overview | null>(() => core.overview(), null, !!me);
+  const reloadOverview = () => { core.overview().then(setOverview).catch(() => {}); };
+  const refreshMoney = () => { reloadMoney(); reloadOverview(); };
   const { data: budgetMonth } = useLive<BudgetMonth | null>(() => adviceApi.budgets(), null, !!me);
   const { data: ways, live: waysLive, setData: setWays } = useLive<WaysToSave | null>(() => adviceApi.waysToSave(), null, !!me);
   // An open "Start over" plan leads, right under the free money: a day's amount until pay day
   const { data: freshPlan } = useLive<FreshProgress | null>(async () => (await freshStart.current()) ?? null, null, !!me);
   const { data: week, setData: setWeek } = useLive<WeekPlan | null>(() => notifyApi.week(), null, !!me);
   // A new bill or budget alert, or a wallet payment, can change this week's figures
-  useLiveEvents(["BILL_DUE", "CARD_DUE", "OVERSPEND", "WEEKLY_PLAN", "REQUEST_DECIDED"], () => {
+  useLiveEvents(["BILL_DUE", "CARD_DUE", "OVERSPEND", "WEEKLY_PLAN", "REQUEST_DECIDED", "REQUEST_WAITING"], () => {
     notifyApi.week().then(setWeek).catch(() => {});
+    reloadOverview();
   }, !!me);
 
   useEffect(() => {
@@ -66,6 +72,7 @@ export default function TodayPage() {
       await api.decide(id, decision);
       setJustDecided(id);
       await reload();
+      reloadOverview();
     } catch (err) {
       setError((err as Error).message);
     }
@@ -99,7 +106,6 @@ export default function TodayPage() {
   const fresh = requests.find((r) => r.id === justDecided);
   const nextBill = bills[0];
   const tightCard = accounts.find((a) => a.bill && !a.bill.ok);
-  const goal = goals?.find((g) => g.tier === "GOOD_LIFE") ?? (me.demo ? undefined : goals?.[0]);
   const defaultCard = accounts.find((a) => a.kind === "CREDIT_CARD")?.id ?? "visa";
 
   // Only what needs a look: a bill the reserve won't cover, a card bill that won't be covered, budget alerts.
@@ -177,23 +183,28 @@ export default function TodayPage() {
                 <p className="hero-label">Free to spend until pay day</p>
                 <p className="hero-amount"><span className="cur">{cur()}</span>{plain(monthly.freeUntilPaydayMinor)}</p>
                 <p className="hero-sub">
-                  {monthly.payday ? `Pay day is ${monthly.payday}. ` : ""}After bills, budgets and what is set aside for the big ones.
+                  {monthly.payday ? `Pay day is ${monthly.payday}. ` : ""}{overview ? "" : "After bills, budgets and what is set aside for the big ones."}
                 </p>
               </>
             )}
           </>
         )}
+        {overview && <BigPicture o={overview} />}
         {!freshPlan && <button type="button" className="hero-link text" onClick={() => setFreeWhy(true)}>What does free mean?</button>}
         {!noBalance && !freshPlan && (
           <Link href="/parent/plan/start-over" className="hero-link">Doesn&apos;t match your bank? Start over</Link>
         )}
       </section>
 
+      {overview && <NextStep step={overview.next} />}
+
       {!noBalance && (cashflow?.untilNextIncome?.payPending?.length ?? 0) > 0 && (
-        <PayArrived pending={cashflow!.untilNextIncome.payPending!} accounts={spendable} onChanged={reloadMoney} />
+        <div id="pay-arrived">
+          <PayArrived pending={cashflow!.untilNextIncome.payPending!} accounts={spendable} onChanged={refreshMoney} />
+        </div>
       )}
 
-      <section>
+      <section id="needs-you">
         <h2 className="first section-head">
           Needs you
           {needsYou > 0 && <span className="count">{needsYou}</span>}
@@ -249,7 +260,7 @@ export default function TodayPage() {
       {!noBalance && !freshPlan && cashflow?.untilNextIncome && (
         <BeforePay dues={cashflow.untilNextIncome.dues ?? []} free={cashflow.untilNextIncome.free}
           payday={monthly.payday} typedBeforePay={cashflow.untilNextIncome.typedBeforePay ?? null}
-          accounts={spendable} onChanged={reloadMoney} />
+          accounts={spendable} onChanged={refreshMoney} />
       )}
       <p className="muted" style={{ margin: 0 }}><Link href="/parent/bills" className="link">All bills and pay day ›</Link></p>
 
@@ -299,11 +310,18 @@ export default function TodayPage() {
         {!beforePayShown && <Link href="/parent/bills" className="link">All bills</Link>}
       </section>}
 
-      {idea && (
+      {idea && !showIdeas && (
+        <button type="button" className="disclosure" aria-expanded={false} onClick={() => setShowIdeas(true)}>
+          <span className="section-head">Ways to save <span className="count calm">{ideas.length}</span></span>
+          <span className="muted">Show</span>
+        </button>
+      )}
+      {idea && showIdeas && (
         <section className="card idea" aria-live="polite">
           <div className="row" style={{ padding: 0 }}>
             <span className="card-title">Ways to save</span>
             <span className="muted">{ideas.length > 1 ? `${(ideaAt % ideas.length) + 1} of ${ideas.length}` : tipMonth}</span>
+            <button type="button" className="text" onClick={() => setShowIdeas(false)}>Hide</button>
           </div>
           {snoozed && <p className="muted" role="status">Snoozed tips come back next month.</p>}
           {idea && (
@@ -323,18 +341,6 @@ export default function TodayPage() {
         </section>
       )}
 
-      {(goal || me.demo) && <Link href="/parent/plan" className="card" style={{ display: "grid", gap: 8 }}>
-        <div className="row" style={{ padding: 0 }}>
-          <span className="card-title">{goal?.name ?? familyGoal.name}</span>
-          <b>{goal?.percent ?? familyGoal.percent}% ›</b>
-        </div>
-        <Progress percent={goal?.percent ?? familyGoal.percent} label={`${goal?.percent ?? familyGoal.percent} percent saved`} />
-        <span className="muted">
-          {goal
-            ? <>{goal.saved.text} of {goal.target.text.replace(`${cur()} `, "")} saved{goal.fullBy ? `, full by ${goal.fullBy}` : ""}</>
-            : <>AED 3,600 of 12,000 saved, on track for {familyGoal.onTrackFor}</>}
-        </span>
-      </Link>}
 
       {decided.length > 0 && (
         <section>
@@ -461,5 +467,57 @@ function LiveCardWarning({ accountId, amountMinor, isCard }: { accountId: string
     <CardWarning accountId={accountId} compact live={check && {
       card: check.card, due: dayLongMonth(check.dueOn), withMinor: check.billWith.minor, freeByDueMinor: check.freeByDue.minor, fits: check.fits,
     }} />
+  );
+}
+
+// The big picture under the free number: three figures a parent can tap for the details. Saved sits in the goals and
+// may be in the same bank accounts, so it is never added to what you have.
+function BigPicture({ o }: { o: Overview }) {
+  return (
+    <div className="big-picture" aria-label="Big picture">
+      <Link href="/parent/money/accounts" className="bp-tile">
+        <span className="bp-label">You have</span>
+        <b className="bp-value">{o.hasBalance ? o.have.text : "Not typed yet"}</b>
+        <span className="bp-sub">
+          {o.cards > 0 && o.owedOnCards.minor > 0 ? `Cards owe ${o.owedOnCards.text}` : "Banks and cash"}
+        </span>
+      </Link>
+      <Link href="/parent/money/budgets" className="bp-tile">
+        <span className="bp-label">Spent this month</span>
+        <b className="bp-value">{o.spent.text}</b>
+        <span className={`bp-sub${o.overBudget ? " bp-over" : ""}`}>
+          {o.budgeted.minor > 0 ? `of ${o.budgeted.text} budgets` : "No budgets yet"}
+        </span>
+        {o.budgeted.minor > 0 && (
+          <span className="bp-bar" aria-hidden="true"><span style={{ width: `${Math.min(o.spentPercent, 100)}%` }} className={o.overBudget ? "over" : undefined} /></span>
+        )}
+      </Link>
+      <Link href="/parent/plan" className="bp-tile">
+        <span className="bp-label">Saved</span>
+        <b className="bp-value">{o.saved.text}</b>
+        <span className="bp-sub">
+          {o.goals > 0 ? `of ${o.savedTarget.text} in ${o.goals === 1 ? "1 goal" : `${o.goals} goals`}` : "No goals yet"}
+        </span>
+        {o.goals > 0 && (
+          <span className="bp-bar" aria-hidden="true"><span style={{ width: `${Math.min(o.savedPercent, 100)}%` }} /></span>
+        )}
+      </Link>
+    </div>
+  );
+}
+
+// Do this next: only the most urgent step, as the core picked it, with one button.
+function NextStep({ step }: { step: Overview["next"] }) {
+  return (
+    <section className={`card next-step tone-${step.tone}`} aria-label="Do this next">
+      <span className="label" style={{ margin: 0 }}>Do this next</span>
+      <b className="next-title">{step.title}</b>
+      <span className="muted">{step.text}</span>
+      {step.href && step.button && (
+        step.href.startsWith("#")
+          ? <a href={step.href} className="btn quiet next-btn">{step.button}</a>
+          : <Link href={step.href} className="btn quiet next-btn">{step.button}</Link>
+      )}
+    </section>
   );
 }
