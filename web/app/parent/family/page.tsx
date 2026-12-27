@@ -101,6 +101,7 @@ export default function FamilyPage() {
                       <Progress percent={percent} label={`${percent} percent of the goal`} thin />
                     </span>
                   )}
+                  {m.role === "CHILD" && m.username && <KidLogin kid={m} demo={me.demo} />}
                 </span>
               </div>
             );
@@ -202,6 +203,70 @@ export default function FamilyPage() {
         </div>
       </section>
     </div>
+  );
+}
+
+// A kid's login name, and a new password from a parent when the kid forgets theirs. The old password is never
+// shown (the app can't read it); the parent types a new one and tells the kid. The demo family keeps demo1234.
+function KidLogin({ kid, demo }: { kid: MemberView; demo: boolean }) {
+  const [open, setOpen] = useState(false);
+  const [pw, setPw] = useState("");
+  const [note, setNote] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+
+  async function save(e: React.FormEvent) {
+    e.preventDefault();
+    if (pw.length < 6) {
+      setNote("At least 6 characters.");
+      return;
+    }
+    setBusy(true);
+    try {
+      await api.setKidPassword(kid.id, pw);
+      setOpen(false);
+      setNote(`Saved. ${kid.displayName} logs in with ${kid.username} and the new password.`);
+      setPw("");
+    } catch (err) {
+      setNote((err as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <span style={{ display: "grid", gap: 6, marginTop: 6, fontSize: 14 }}>
+      <span>
+        Login name: <b>{kid.username}</b>
+        {!open && (
+          <>
+            {" · "}
+            <button type="button" className="text" style={{ padding: 0, fontSize: 14 }}
+              onClick={() => { setOpen(true); setNote(null); }}>
+              Set a new password
+            </button>
+          </>
+        )}
+      </span>
+      {open && (
+        <form onSubmit={save} style={{ display: "grid", gap: 6 }}>
+          <label style={{ fontSize: 14 }}>
+            New password for {kid.displayName}
+            <input value={pw} onChange={(e) => setPw(e.target.value)} autoComplete="new-password" spellCheck={false}
+              autoCapitalize="none" maxLength={72} minLength={6} placeholder="At least 6 characters" />
+          </label>
+          <span className="muted" style={{ fontSize: 13 }}>
+            {demo
+              ? "In the demo family the kids keep demo1234, so everyone can try the demo."
+              : `Shown as you type, so you can tell ${kid.displayName}. The old password stops working.`}
+          </span>
+          <span className="actions">
+            <button type="submit" disabled={busy}>{busy ? "Saving…" : "Save password"}</button>
+            <button type="button" className="text" onClick={() => { setOpen(false); setPw(""); setNote(null); }}>Cancel</button>
+          </span>
+        </form>
+      )}
+      {note && <span className="muted" role="status">{note}</span>}
+    </span>
   );
 }
 
