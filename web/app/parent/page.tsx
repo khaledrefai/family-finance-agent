@@ -483,10 +483,11 @@ function BigPicture({ o }: { o: Overview }) {
         </span>
       </Link>
       <Link href="/parent/money/budgets" className="bp-tile">
-        <span className="bp-label">Spent this month</span>
-        <b className="bp-value">{o.spent.text}</b>
+        <span className="bp-label">Paid out this month</span>
+        <b className="bp-value">{o.paidOut.text}</b>
         <span className={`bp-sub${o.overBudget ? " bp-over" : ""}`}>
-          {o.budgeted.minor > 0 ? `of ${o.budgeted.text} budgets` : "No budgets yet"}
+          {o.budgeted.minor > 0 ? `${o.spent.text} of ${o.budgeted.text} budgets` : "No budgets yet"}
+          {o.outsideBudgets.minor > 0 ? `, ${o.outsideBudgets.text} outside them` : ""}
         </span>
         {o.budgeted.minor > 0 && (
           <span className="bp-bar" aria-hidden="true"><span style={{ width: `${Math.min(o.spentPercent, 100)}%` }} className={o.overBudget ? "over" : undefined} /></span>

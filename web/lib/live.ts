@@ -257,7 +257,7 @@ export const PAYMENT_CATEGORIES: { key: string; label: string }[] = [
 
 // Every payment in one budget's bar for a month (GET /api/budgets/{category}/spending): the core adds them up
 export interface BudgetSpend {
-  id: string;
+  id: string | null; // null: a bill marked paid with no payment saved behind it (nothing to change)
   on: string;
   shop: string | null;
   description: string;
@@ -269,6 +269,7 @@ export interface BudgetSpend {
 }
 
 export interface BudgetSpending {
+  budget: boolean; // false: a category with no monthly budget (charity, pocket money, ...) or the bills marked paid
   category: string;
   label: string;
   month: string;
@@ -290,6 +291,19 @@ export interface WaysToSave {
   needsWords: boolean;
 }
 
+/** GET /api/budgets/all-out: everything the parents paid out in a month, budgets or not. Totals are the core's. */
+export interface AllOut {
+  month: string;
+  monthLabel: string;
+  running: boolean;
+  total: MoneyView;
+  inBudgets: MoneyView;
+  budgeted: MoneyView;
+  outsideBudgets: MoneyView;
+  bills: MoneyView;
+  groups: { category: string; label: string; spent: MoneyView; count: number; budget: boolean; limit: MoneyView | null; sharePercent: number }[];
+}
+
 export const rulesApi = {
   list: () => call<FamilyRule[]>("/api/rules"),
   // Turning a rule on or off is a parent's tap here; the core refuses it from an agent.
@@ -299,6 +313,7 @@ export const rulesApi = {
 
 export const advice = {
   budgets: () => call<BudgetMonth>("/api/budgets"),
+  allOut: () => call<AllOut>("/api/budgets/all-out"),
   spending: (category: string, month?: string | null) =>
     call<BudgetSpending>(`/api/budgets/${encodeURIComponent(category)}/spending${month ? `?month=${month}` : ""}`),
   // The agent writes this month's words once (Claude, checked against the engine's numbers); if the agent
@@ -468,6 +483,8 @@ export interface Overview {
   have: MoneyView;
   owedOnCards: MoneyView;
   cards: number;
+  paidOut: MoneyView;
+  outsideBudgets: MoneyView;
   spent: MoneyView;
   budgeted: MoneyView;
   spentPercent: number;
