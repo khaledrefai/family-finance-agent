@@ -1015,3 +1015,15 @@ main.with-tabs.with-fab { padding-bottom: 170px; }
 .chip.budget-pick small { font-size: 12px; font-weight: 500; opacity: 0.8; }
 .chip.budget-pick.over small { color: var(--declined); opacity: 1; }
 .chip.budget-pick.on.over small { color: inherit; }
+
+/* Money overview: its four sections as big tiles, two by two, so they fit on a phone */
+.money-tiles { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+.money-tiles a {
+  display: grid; gap: 2px; align-content: start; min-height: 88px; padding: 12px 14px;
+  border-radius: var(--radius-card); background: var(--chit); color: var(--ink); text-decoration: none;
+  box-shadow: 0 1px 0 var(--rule);
+}
+.money-tiles a:hover { background: var(--wash); }
+.money-tiles svg { color: var(--ink-soft); margin-bottom: 4px; }
+.money-tiles b { font-size: 15px; font-weight: 600; }
+.money-tiles span { font-size: 13px; color: var(--ink-soft); line-height: 1.3; }
