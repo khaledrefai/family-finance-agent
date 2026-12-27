@@ -109,6 +109,70 @@ def test_an_empty_title_falls_back_to_the_rules(monkeypatch):
     assert out["aiChose"] is False and core.proposals
 
 
+class Answers(FakeAnthropic):
+    """Claude giving a different answer each time it is asked; an exception stands for a failed call."""
+
+    def __init__(self, *answers):
+        super().__init__()
+        self.answers = list(answers)
+
+    def _create(self, **kwargs):
+        answer = self.answers.pop(0)
+        self.data, self.error = (None, answer) if isinstance(answer, Exception) else (answer, None)
+        return super()._create(**kwargs)
+
+
+def _answer(*proposals):
+    return {"summary": "", "proposals": list(proposals)}
+
+
+def test_claude_gets_one_more_try_with_the_reason(monkeypatch):
+    monkeypatch.setattr(llm_module.settings, "llm", "on")
+    core = FakeCore("Sara")
+    fake = Answers(_answer(_note("Save AED 777", [1])), _answer(_note("Have a look", [1])))
+    out = money_check.check(core.client(), sara(core), "SCHEDULE", Llm(fake))
+    assert out["aiChose"] is True and [p["title"] for p in core.proposals] == ["Have a look"]
+    asked_again = fake.calls[1]["messages"][0]["content"]
+    assert "the title has 777, not in the facts it lists (1)" in asked_again and "Save AED 777" in asked_again
+    done = core.runs[-1]["finished"]
+    assert done["llmUsed"] is True and done["inputTokens"] == 200 and done["outputTokens"] == 100
+    assert "Claude's 1st try was not used. Suggestion 1: the title has 777" in done["outputSummary"]
+    assert "777" not in out["summary"]
+
+
+def test_a_second_bad_answer_is_not_used_either(monkeypatch):
+    monkeypatch.setattr(llm_module.settings, "llm", "on")
+    core = FakeCore("Sara")
+    fake = Answers(_answer(_note("Save AED 777", [1])), _answer(_note("Save AED 888", [1])))
+    out = money_check.check(core.client(), sara(core), "SCHEDULE", Llm(fake))
+    assert len(fake.calls) == 2 and out["aiChose"] is False
+    assert core.proposals and all("AED 777" not in p["title"] and "AED 888" not in p["title"] for p in core.proposals)
+    done = core.runs[-1]["finished"]
+    assert done["fallbackReason"] == "LLM proposals did not check out"
+    assert "1st try was not used" in done["outputSummary"] and "has 888" in done["outputSummary"]
+
+
+def test_a_failed_second_call_falls_back_to_the_rules(monkeypatch):
+    monkeypatch.setattr(llm_module.settings, "llm", "on")
+    core = FakeCore("Sara")
+    out = money_check.check(core.client(), sara(core), "SCHEDULE",
+                            Llm(Answers(_answer(_note("Save AED 777", [1])), TimeoutError())))
+    done = core.runs[-1]["finished"]
+    assert out["aiChose"] is False and core.proposals and done["status"] == "SUCCEEDED"
+    assert "2nd try gave no answer (LLM error: TimeoutError)" in done["outputSummary"]
+    assert done["inputTokens"] == 100
+
+
+def test_no_second_try_when_the_first_took_too_long(monkeypatch):
+    monkeypatch.setattr(llm_module.settings, "llm", "on")
+    monkeypatch.setattr(money_check, "RETRY_WITHIN_S", -1)
+    core = FakeCore("Sara")
+    fake = Answers(_answer(_note("Save AED 777", [1])))
+    money_check.check(core.client(), sara(core), "SCHEDULE", Llm(fake))
+    assert len(fake.calls) == 1
+    assert "no time for a 2nd try" in core.runs[-1]["finished"]["outputSummary"]
+
+
 def test_a_child_cannot_run_the_check(fake_core):
     res = TestClient(app).post("/check", json={}, headers={"Authorization": "Bearer x"})
     assert res.status_code == 403

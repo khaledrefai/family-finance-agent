@@ -10,19 +10,23 @@ odd charges and each child's month), decides what matters this week, and propose
 
 Nothing happens until a parent approves a proposal in the app; the core refuses an approval from an agent.
 Claude chooses and words the proposals; every number in them must come from the facts it was given, and each proposal
-carries the facts it is based on, word for word ("Why this?"). With the AI off, simple rules pick the proposals.
+carries the facts it is based on, word for word ("Why this?"). If its answer doesn't hold up, the run's log says why and
+Claude gets one more try. After that, or with the AI off, simple rules pick the proposals.
 """
 
+import json
 import time
 from dataclasses import dataclass
 
 from .agent_loop import _ms
 from .core_client import CoreClient, CoreError, Me, Member, NewProposal, Role, pay_pending_text, dues_text
-from .llm import Llm, LlmResult, llm as default_llm, numbers_ok
+from .llm import Llm, LlmResult, llm as default_llm, numbers_in, numbers_ok
 
 MAX_PROPOSALS = 2
 # The core's limits on one proposal (ProposalController.NewProposal)
 MAX_WHY, MAX_WHY_CHARS = 8, 600
+# No second try after this many seconds: the core (AgentCheckScheduler) and the web app wait 60 for the whole check
+RETRY_WITHIN_S = 30
 
 
 @dataclass
@@ -145,35 +149,88 @@ SCHEMA = {
 _LINKS = {"BUDGET": "/parent/money/budgets", "NOTE": None, "NUDGE": None}
 
 
-def _from_llm(data: dict, facts: list[Fact]) -> tuple[str, list[NewProposal]] | None:
-    """Claude's choice as proposals, or None if anything doesn't hold up (a made-up number, an unknown fact)."""
+def _from_llm(data: dict, facts: list[Fact]) -> tuple[tuple[str, list[NewProposal]] | None, list[str]]:
+    """Claude's choice as proposals, or None and the reasons if anything doesn't hold up (a made-up number, an unknown
+    fact)."""
     by_id = {f.id: f for f in facts}
     out: list[NewProposal] = []
-    for p in (data.get("proposals") or [])[:MAX_PROPOSALS]:
+    problems: list[str] = []
+    for n, p in enumerate((data.get("proposals") or [])[:MAX_PROPOSALS], start=1):
         used = [by_id[i] for i in dict.fromkeys(p.get("fact_ids") or []) if i in by_id]
-        if not used or not (p.get("title") or "").strip() or not (p.get("body") or "").strip():
-            return None
-        words = [p.get("title", ""), p.get("body", ""), p.get("child_message", "")]
-        if not all(numbers_ok(w, [f.text for f in used]) for w in words):
-            return None
         kind = p.get("kind")
-        child = None
+        child, wrong = None, []
+        if not used:
+            wrong.append("it lists no fact we gave")
+        if not (p.get("title") or "").strip() or not (p.get("body") or "").strip():
+            wrong.append("the title or body is empty")
+        used_texts = [f.text for f in used]
+        for part in ("title", "body", "child_message"):
+            words = p.get(part, "")
+            if used and not numbers_ok(words, used_texts):
+                wrong.append(f"the {part.replace('_', ' ')} has {_extra_numbers(words, used_texts)}, "
+                             f"not in the facts it lists ({', '.join(str(f.id) for f in used)})")
         if kind == "NUDGE":
             name = (p.get("child") or "").strip().lower()
             children = {f.child.displayName.lower(): f.child for f in facts if f.child}
             child = children.get(name)
             # A nudge may only use that child's own facts, and needs words for the child
-            if child is None or not p.get("child_message") or any(f.child is None or f.child.id != child.id
-                                                                   for f in used):
-                return None
+            if child is None:
+                wrong.append("the message is for no child in this family")
+            elif any(f.child is None or f.child.id != child.id for f in used):
+                wrong.append(f"the message to {child.displayName} uses facts that are not {child.displayName}'s own")
+            if not p.get("child_message"):
+                wrong.append("there are no words for the child")
+        if wrong:
+            problems.append(f"Suggestion {n}: " + "; ".join(wrong) + ".")
+            continue
         out.append(NewProposal(kind=kind, title=p["title"][:120], body=p["body"][:400],
                                why=[f.text[:MAX_WHY_CHARS] for f in used[:MAX_WHY]],
                                childId=child.id if child else None,
                                childMessage=p["child_message"][:300] if child else None, link=_LINKS.get(kind)))
+    if problems:
+        return None, problems
     summary = data.get("summary") or ""
     if not numbers_ok(summary, [f.text for f in facts]):
         summary = ""
-    return summary, out
+    return (summary, out), []
+
+
+def _extra_numbers(words: str, facts: list[str]) -> str:
+    return ", ".join(sorted(numbers_in(words) - numbers_in(" ".join(facts))))
+
+
+def _ask(model: Llm, facts: list[Fact], started: float
+         ) -> tuple[LlmResult, tuple[str, list[NewProposal]] | None, list[str]]:
+    """Asks Claude, and once more with the reasons if the answer doesn't hold up. The same checks judge both answers.
+    Returns the last result (tokens of both), the choice or None, and a line per answer that was thrown away."""
+    listed = "\n".join(f"{f.id}. [{f.topic}{' - ' + f.child.displayName if f.child else ''}] {f.text}" for f in facts)
+    prompt = f"FACTS:\n{listed}"
+    result = model.ask(SYSTEM, prompt, SCHEMA, max_tokens=1200)
+    chosen, notes = None, []
+    for attempt in (1, 2):
+        if not result.used:
+            if attempt == 2:
+                notes.append(f"Claude's 2nd try gave no answer ({result.fallback_reason}).")
+            break
+        chosen, problems = _from_llm(result.data, facts) if result.data else (None, ["The answer was empty."])
+        if chosen is not None:
+            break
+        notes.append(f"Claude's {'1st' if attempt == 1 else '2nd'} try was not used. " + " ".join(problems))
+        if attempt == 2:
+            break
+        if time.monotonic() - started > RETRY_WITHIN_S:
+            notes.append("There was no time for a 2nd try.")
+            break
+        first = result
+        result = model.ask(SYSTEM, f"{prompt}\n\nYOUR LAST ANSWER WAS REJECTED:\n{json.dumps(first.data)}\n\nWHY:\n"
+                           + "\n".join(problems) + "\n\nAnswer again and fix this. A number may only come from a fact "
+                           "you list for that action: list that fact too, or leave the number out.",
+                           SCHEMA, max_tokens=1200)
+        result.input_tokens = (first.input_tokens or 0) + (result.input_tokens or 0)
+        result.output_tokens = (first.output_tokens or 0) + (result.output_tokens or 0)
+    if chosen is None and notes:
+        result.used, result.fallback_reason = False, "LLM proposals did not check out"
+    return result, chosen, notes
 
 
 def rule_based(facts: list[Fact]) -> tuple[str, list[NewProposal]]:
@@ -206,12 +263,7 @@ def check(core: CoreClient, me: Me, trigger: str = "MESSAGE", model: Llm | None 
     result = LlmResult(None, used=False, fallback_reason="not reached")
     try:
         facts = gather(run)
-        listed = "\n".join(f"{f.id}. [{f.topic}{' - ' + f.child.displayName if f.child else ''}] {f.text}"
-                           for f in facts)
-        result = model.ask(SYSTEM, f"FACTS:\n{listed}", SCHEMA, max_tokens=1200)
-        chosen = _from_llm(result.data, facts) if result.used and result.data else None
-        if result.used and chosen is None:
-            result.used, result.fallback_reason = False, "LLM proposals did not check out"
+        result, chosen, notes = _ask(model, facts, started)
         summary, proposals = chosen or rule_based(facts)
         saved, refused = [], []
         for p in proposals:
@@ -230,6 +282,7 @@ def check(core: CoreClient, me: Me, trigger: str = "MESSAGE", model: Llm | None 
         out = f"{reply} Proposed: " + "; ".join(p.title for p in proposals) if proposals else reply
         for p, e in refused:
             out += f" The core refused \"{p.title}\": {e.detail}"
+        out = " ".join([out, *notes])  # the log only: the parent's reply stays as it is
         core.finish_run(run_id, True, out, result.model, result.used, result.fallback_reason, _ms(started),
                         result.input_tokens, result.output_tokens)
         return {"summary": reply, "proposals": saved, "factsChecked": len(facts), "aiChose": result.used}
