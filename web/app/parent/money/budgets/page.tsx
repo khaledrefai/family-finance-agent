@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import { aed, cur } from "@/lib/api";
-import { advice, AllOut, BudgetMonth, useLive } from "@/lib/live";
+import { advice, AllOut, BUCKET_STYLE, BucketSpend, BucketSpendTable, BudgetMonth, MoneyView, useLive } from "@/lib/live";
 import { MealsBoard, mealsApi } from "@/lib/meals";
 import { budgets } from "@/lib/sample";
 import { BudgetBar, Loading } from "../../../ui";
@@ -18,6 +18,8 @@ export default function BudgetsPage() {
   const { data: month, live } = useLive<BudgetMonth | null>(() => advice.budgets(), null, !!me);
   // Everything paid out this month, budgets or not: charity, pocket money, shopping and bills marked paid too
   const { data: allOut } = useLive<AllOut | null>(() => advice.allOut(), null, !!me);
+  // Planned, spent and left for every money bucket, with its budgets underneath
+  const { data: byBucket } = useLive<BucketSpendTable | null>(() => advice.byBucket(), null, !!me);
   const [meals, setMeals] = useState<MealsBoard | null>(null);
   useEffect(() => {
     if (me) mealsApi.board().then(setMeals).catch(() => {});
@@ -31,6 +33,8 @@ export default function BudgetsPage() {
   return (
     <div className="stack">
       <MoneyHeader sub={live && month ? `${month.monthLabel} · ${month.daysLeft} days to go` : `October · ${budgets.daysLeft} days to go`} />
+
+      {byBucket && <PlanVsSpent t={byBucket} />}
 
       {allOut && <EverythingOut a={allOut} />}
 
@@ -51,6 +55,76 @@ export default function BudgetsPage() {
 
       {meals && <FoodWeek meals={meals} />}
     </div>
+  );
+}
+
+// One simple table: each money bucket with what was planned, spent and is left this month, and its budgets under it.
+// Tap a budget for its payments. Goals and set aside for investing keep money, so they have no spent number.
+function PlanVsSpent({ t }: { t: BucketSpendTable }) {
+  return (
+    <section className="card" aria-label="Planned and spent by bucket" style={{ display: "grid", gap: 6 }}>
+      <div className="row" style={{ padding: 0 }}>
+        <span className="card-title">Planned and spent by bucket</span>
+        <Link href="/parent/plan/buckets" className="link">Buckets ›</Link>
+      </div>
+      <p className="muted" style={{ margin: 0 }}>
+        {t.monthLabel} so far, in {cur()}. Red is over the plan.{!t.confirmed && " The buckets aren't confirmed yet, so planned is the suggested split."}
+      </p>
+      <table className="pvs">
+        <thead>
+          <tr><th scope="col">Bucket</th><th scope="col">Planned</th><th scope="col">Spent</th><th scope="col">Left</th></tr>
+        </thead>
+        {t.buckets.map((b) => <BucketRows key={b.kind} b={b} />)}
+        <tfoot>
+          <tr><th scope="row">All buckets</th><td>{num(t.planned)}</td><td>{num(t.spent)}</td><td>{num(t.left)}</td></tr>
+        </tfoot>
+      </table>
+      <p className="trust" style={{ marginTop: 4 }}>Each payment counts once. A payment that pays a bill counts under Commitments, and spending with no budget comes out of Fun.</p>
+    </section>
+  );
+}
+
+// The core's own amount text without the currency code (the card says the currency once), so the columns add up exactly
+function num(m: MoneyView) {
+  return m.text.replace(/^[A-Z]{3}\s*/, "");
+}
+
+function Left({ left, over }: { left: MoneyView | null; over: MoneyView | null }) {
+  if (!left) return <td className="muted">–</td>;
+  if (over && over.minor > 0) return <td className="over" aria-label={`over by ${aed(over.minor)}`}>−{num(over)}</td>;
+  return <td>{num(left)}</td>;
+}
+
+function BucketRows({ b }: { b: BucketSpend }) {
+  const style = BUCKET_STYLE[b.kind];
+  return (
+    <tbody>
+      <tr className="pvs-bucket">
+        <th scope="row">
+          <span className="swatch" style={{ background: style?.color, display: "inline-block", marginRight: 6 }} aria-hidden="true" />
+          {b.label}
+        </th>
+        <td>{num(b.planned)}</td>
+        <td className={b.over && b.over.minor > 0 ? "over" : undefined}>{b.spent ? num(b.spent) : <span className="muted">–</span>}</td>
+        <Left left={b.left} over={b.over} />
+      </tr>
+      {b.rows.map((r) => {
+        const name = r.category ? (
+          <Link href={`/parent/money/budgets/spending?c=${r.category}`} className="link">{r.label}</Link>
+        ) : r.label;
+        return (
+          <tr key={r.label} className="pvs-line">
+            <th scope="row">{name}</th>
+            <td>{r.planned ? num(r.planned) : <span className="muted">{r.note ?? "–"}</span>}</td>
+            <td className={r.over && r.over.minor > 0 ? "over" : undefined}>{num(r.spent)}</td>
+            <Left left={r.left} over={r.over} />
+          </tr>
+        );
+      })}
+      {b.note && (
+        <tr className="pvs-note"><td colSpan={4} className="muted">{b.note}</td></tr>
+      )}
+    </tbody>
   );
 }
 
