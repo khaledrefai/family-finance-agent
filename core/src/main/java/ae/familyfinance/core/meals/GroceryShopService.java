@@ -104,7 +104,25 @@ public class GroceryShopService {
         pool.shutdownNow();
     }
 
+    /** The list priced, before it is turned into what the screen shows: for a demo order made from it. */
+    public record Priced(Saved saved, Result result, Source source, Instant at, Money week, Money left) {
+    }
+
     public GroceryPrices prices(CurrentMember me, List<String> extras) {
+        Priced p = priced(me, extras);
+        Result r = p.result();
+        Saved saved = p.saved();
+        List<ShopLineView> lines = r.lines().stream().map(GroceryShopService::view).toList();
+        List<ShopView> shops = r.shops().stream()
+                .map(s -> new ShopView(s.store(), s.lines(), s.missing(), MoneyView.of(s.total()))).toList();
+        String label = saved == null ? null : saved.weekLabel();
+        return new GroceryPrices(label, saved != null, lines, MoneyView.of(r.total()), MoneyView.of(r.savedTotal()),
+                r.found(), r.unpriced(), shops, p.week() == null ? null : MoneyView.of(p.week()),
+                p.left() == null ? null : MoneyView.of(p.left()), p.source(), p.at().atZone(ClockConfig.UAE).toOffsetDateTime(),
+                catalogue.checkedOn(), facts(r, p.source(), p.at(), p.week(), p.left()));
+    }
+
+    public Priced priced(CurrentMember me, List<String> extras) {
         if (!me.isParent()) {
             throw new ApiException(HttpStatus.FORBIDDEN, "Only a parent can shop for the family's groceries");
         }
@@ -182,15 +200,7 @@ public class GroceryShopService {
         Money left = money.groceryLimit().isPositive() ? money.groceryLimit().minus(money.grocerySpent()) : null;
         Source source = r.found() == 0 ? Source.SEEDED : anyLive ? Source.LIVE : Source.CACHE;
         Instant at = oldest == null ? catalogue.checkedOn().atStartOfDay(ClockConfig.UAE).toInstant() : oldest;
-
-        List<ShopLineView> lines = r.lines().stream().map(GroceryShopService::view).toList();
-        List<ShopView> shops = r.shops().stream()
-                .map(s -> new ShopView(s.store(), s.lines(), s.missing(), MoneyView.of(s.total()))).toList();
-        String label = saved == null ? null : saved.weekLabel();
-        return new GroceryPrices(label, saved != null, lines, MoneyView.of(r.total()), MoneyView.of(r.savedTotal()),
-                r.found(), r.unpriced(), shops, week == null ? null : MoneyView.of(week),
-                left == null ? null : MoneyView.of(left), source, at.atZone(ClockConfig.UAE).toOffsetDateTime(),
-                catalogue.checkedOn(), facts(r, source, at, week, left));
+        return new Priced(saved, r, source, at, week, left);
     }
 
     private static ShopLineView view(Line l) {

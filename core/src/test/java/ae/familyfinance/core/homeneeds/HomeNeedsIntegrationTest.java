@@ -57,10 +57,11 @@ class HomeNeedsIntegrationTest extends PostgresIntegrationTest {
     @BeforeEach
     @AfterEach
     void clean() {
+        jdbc.update("DELETE FROM demo_order");
         jdbc.update("UPDATE home_need SET status = 'WAITING', bought_on = NULL, payment_id = NULL, best_minor = NULL,"
                     + " best_store = NULL, best_title = NULL, best_link = NULL WHERE name IN " + SEEDED);
         jdbc.update("DELETE FROM home_need WHERE name NOT IN " + SEEDED);
-        jdbc.update("DELETE FROM ledger_transaction WHERE category = 'HOME' AND source = 'MANUAL'");
+        jdbc.update("DELETE FROM ledger_transaction WHERE category IN ('HOME', 'GROCERIES') AND source = 'MANUAL'");
         jdbc.update("DELETE FROM price_search_cache");
         jdbc.update("DELETE FROM meal_plan");
         replay.searches.clear();
@@ -179,6 +180,66 @@ class HomeNeedsIntegrationTest extends PostgresIntegrationTest {
         replay.searches.clear();
         send(post("/api/meals/shop"), sara, "{\"extras\":[\"washing powder\"]}").andExpect(status().isOk());
         assertThat(replay.searches).hasSize(listLines);  // the empty answers aren't cached; the powder is
+    }
+
+    @Test
+    void buyItForMePlacesADemoOrderAndCancelPutsItBack() throws Exception {
+        String sara = login("sara");
+        String id = read(send(post("/api/home-needs"), sara, "{\"name\":\"washing powder\"}").andExpect(status().isOk()))
+                .get("waiting").get(3).get("id").asText();
+        JsonNode priced = read(send(post("/api/home-needs/" + id + "/prices"), sara, "{}").andExpect(status().isOk()));
+        JsonNode best = priced.get("comparison").get("best");
+
+        JsonNode placed = read(send(post("/api/orders/home-need"), sara, "{\"needId\":\"" + id + "\",\"comparisonId\":\""
+                + priced.get("comparison").get("id").asText() + "\",\"offerKey\":\"" + best.get("key").asText()
+                + "\",\"paidFromAccountId\":\"" + CASH_OR_CARD + "\"}").andExpect(status().isOk()));
+        JsonNode order = placed.get("order");
+        assertThat(order.get("ref").asText()).startsWith("DEMO-");
+        assertThat(order.get("status").asText()).isEqualTo("PLACED");
+        assertThat(order.get("store").asText()).isEqualTo(best.get("store").asText());
+        assertThat(order.get("total").get("minor").asLong()).isEqualTo(best.get("total").get("minor").asLong());
+        assertThat(order.get("note").asText()).contains("no real order");
+        assertThat(names(placed.get("board"))).doesNotContain("washing powder");
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM ledger_transaction WHERE category = 'HOME' AND description = 'washing powder'",
+                Integer.class)).isEqualTo(1);
+
+        JsonNode list = read(mvc.perform(get("/api/orders").header("Authorization", sara)).andExpect(status().isOk()));
+        assertThat(list.get(0).get("id").asText()).isEqualTo(order.get("id").asText());
+
+        JsonNode cancelled = read(send(delete("/api/orders/" + order.get("id").asText()), sara, "").andExpect(status().isOk()));
+        assertThat(cancelled.get("status").asText()).isEqualTo("CANCELLED");
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM ledger_transaction WHERE category = 'HOME' AND description = 'washing powder'",
+                Integer.class)).isZero();
+        assertThat(jdbc.queryForObject("SELECT status FROM home_need WHERE id = ?::uuid", String.class, id)).isEqualTo("WAITING");
+        send(delete("/api/orders/" + order.get("id").asText()), sara, "").andExpect(status().isConflict());
+    }
+
+    @Test
+    void thisWeeksGroceriesCanBeOrderedAtTheCheapestShopsWithoutNewSearches() throws Exception {
+        String sara = login("sara");
+        send(put("/api/meals/saved"), sara, "{}").andExpect(status().isOk());
+        send(post("/api/meals/shop"), sara, "{\"extras\":[\"washing powder\"]}").andExpect(status().isOk());
+        replay.searches.clear();
+
+        JsonNode order = read(send(post("/api/orders/groceries"), sara, "{\"extras\":[\"washing powder\"],\"paidFromAccountId\":\""
+                + CASH_OR_CARD + "\"}").andExpect(status().isOk()));
+        assertThat(order.get("kind").asText()).isEqualTo("GROCERIES");
+        assertThat(order.get("items")).hasSize(1);
+        assertThat(order.get("store").asText()).isEqualTo("Lulu Hypermarket");
+        assertThat(order.get("total").get("minor").asLong()).isEqualTo(2900);
+        assertThat(order.get("left").size()).isGreaterThan(0);  // the dinners' lines no shop had
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM ledger_transaction WHERE category = 'GROCERIES' AND description LIKE '%demo order%'",
+                Integer.class)).isEqualTo(1);
+        // Only the lines no search found are searched again (an empty answer isn't kept); the powder's search is reused
+        assertThat(replay.searches).doesNotContain("washing powder");
+
+        send(post("/api/orders/groceries"), sara, "{\"extras\":[\"washing powder\"],\"store\":\"Nowhere Mart\",\"paidFromAccountId\":\""
+                + CASH_OR_CARD + "\"}").andExpect(status().isBadRequest());
+        send(delete("/api/orders/" + order.get("id").asText()), sara, "").andExpect(status().isOk());
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM ledger_transaction WHERE category = 'GROCERIES' AND description LIKE '%demo order%'",
+                Integer.class)).isZero();
+        send(post("/api/orders/groceries"), login("layla"), "{\"paidFromAccountId\":\"" + CASH_OR_CARD + "\"}")
+                .andExpect(status().isForbidden());
     }
 
     @Test

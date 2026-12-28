@@ -4,7 +4,8 @@ import { useEffect, useState } from "react";
 import { uaeFeatures } from "@/lib/api";
 import { dayLongMonth, useAccounts } from "@/lib/live";
 import type { Comparison, Offer } from "@/lib/prices";
-import { Fit, HomeNeed, homeNeeds, HomeNeedsBoard } from "@/lib/shopping";
+import { DemoOrder, Fit, HomeNeed, homeNeeds, HomeNeedsBoard, orders } from "@/lib/shopping";
+import { DemoOrderCard } from "../../../demo-order";
 import { savedNote } from "@/lib/saved";
 import { PriceResults, PriceSearching } from "../../../price-results";
 import { AccountPicker, Back, Loading, Masthead, TRUST } from "../../../ui";
@@ -12,7 +13,8 @@ import { useSession } from "../../../use-session";
 
 // Home needs put off because a month's money didn't stretch (a vacuum cleaner, bed sheets). The core says which fit
 // now, in the parents' order, inside what is free until pay day. "Find the best price" searches the shops; the
-// parent pays on the shop's own page, then "I bought it" records the payment under Home, with Undo.
+// parent taps "Buy it for me" on an offer and confirms: the app places a demo order (no real shop order, no real
+// money) and records the payment under Home, with Cancel. "Bought it myself" records what was paid elsewhere.
 const FIT: Record<Fit, { label: string; cls: string }> = {
   FITS: { label: "Fits now", cls: "fits" },
   TIGHT: { label: "Fits, just", cls: "tight" },
@@ -42,6 +44,9 @@ export default function HomeNeedsPage() {
   const [typed, setTyped] = useState({ amount: "", store: "" });
   const [form, setForm] = useState({ name: "", estimate: "", earlier: true });
   const [undo, setUndo] = useState<{ id: string; name: string } | null>(null);
+  const [confirm, setConfirm] = useState<{ need: HomeNeed; offer: Offer } | null>(null);
+  const [order, setOrder] = useState<DemoOrder | null>(null);
+  const [typing, setTyping] = useState(false);
   const uae = uaeFeatures();
 
   useEffect(() => {
@@ -81,6 +86,8 @@ export default function HomeNeedsPage() {
     if (searching) return;
     setOpen(n.id);
     setComparison(null);
+    setConfirm(null);
+    setTyping(false);
     setSearching(n.name);
     setNote(null);
     try {
@@ -95,9 +102,30 @@ export default function HomeNeedsPage() {
     }
   }
 
-  function boughtOffer(n: HomeNeed, o: Offer) {
-    if (!comparison) return;
-    run(() => homeNeeds.bought(n.id, { comparisonId: comparison.id, offerKey: o.key, paidFromAccountId: paidFrom }), (r) => done(n, r));
+  function placeOrder() {
+    if (!comparison || !confirm) return;
+    const { need, offer } = confirm;
+    run(() => orders.homeNeed({ needId: need.id, comparisonId: comparison.id, offerKey: offer.key, paidFromAccountId: paidFrom }), (r) => {
+      setBoard(r.board);
+      setOrder(r.order);
+      setOpen(null);
+      setComparison(null);
+      setConfirm(null);
+      setUndo(null);
+      setNote(savedNote(`Demo order ${r.order.ref} placed: ${need.name}, ${r.order.total.text} at ${r.order.store}.`));
+    });
+  }
+
+  function cancelOrder() {
+    if (!order) return;
+    run(async () => {
+      const cancelled = await orders.cancel(order.id);
+      return { cancelled, board: await homeNeeds.board() };
+    }, ({ cancelled, board: nb }) => {
+      setOrder(cancelled);
+      setBoard(nb);
+      setNote(savedNote(`Cancelled ${cancelled.ref}: the payment is gone and it is back on the list.`));
+    });
   }
 
   function boughtTyped(n: HomeNeed) {
@@ -138,6 +166,7 @@ export default function HomeNeedsPage() {
         })}>Undo</button></>
       )}</div>}
       {error && <p className="error" role="alert">{error}</p>}
+      {order && <DemoOrderCard order={order} onCancel={cancelOrder} busy={busy} />}
 
       {b && b.waiting.length === 0 && (
         <p className="empty">Nothing waiting. When you put off something for the home, add it here and the app says when it fits.</p>
@@ -160,8 +189,8 @@ export default function HomeNeedsPage() {
             {uae && <button type="button" className="chip" disabled={!!searching || busy} onClick={() => findPrice(n)}>
               {n.best ? "Check the price again" : "Find the best price"}
             </button>}
-            <button type="button" className="chip" disabled={busy} onClick={() => { setOpen(open === n.id && !comparison ? null : n.id); setComparison(null); }}>
-              I bought it
+            <button type="button" className="chip" disabled={busy} onClick={() => { setOpen(n.id); setComparison(null); setConfirm(null); setTyping(true); }}>
+              Bought it myself
             </button>
             {i > 0 && <button type="button" className="chip" disabled={busy} onClick={() => run(() => homeNeeds.change(n.id, { up: true }), setBoard)}>Move up</button>}
             <button type="button" className="chip" disabled={busy} onClick={() => run(() => homeNeeds.remove(n.id), (nb) => { setBoard(nb); setNote(savedNote(`Removed ${n.name}.`)); setUndo(null); })}>
@@ -175,13 +204,27 @@ export default function HomeNeedsPage() {
               {searching === n.name && <PriceSearching what={n.name} />}
               {!searching && comparison && (
                 <>
-                  <p className="muted" style={{ margin: 0 }}>Open the shop&apos;s page to pay there, then tap I bought it on the offer you paid for.</p>
-                  <PriceResults comparison={comparison} action={busy ? "Recording…" : "I bought it"} onPick={(o) => boughtOffer(n, o)} busy={busy} showLinks />
+                  <p className="muted" style={{ margin: 0 }}>Tap Buy it for me on the offer you want. The app places a demo order for you.</p>
+                  <PriceResults comparison={comparison} action="Buy it for me" onPick={(o) => setConfirm({ need: n, offer: o })} busy={busy} showLinks />
+                  {confirm && confirm.need.id === n.id && (
+                    <div className="card confirm" role="dialog" aria-label="Place a demo order" style={{ display: "grid", gap: 8 }}>
+                      <b>Place a demo order?</b>
+                      <span>{confirm.offer.title} at {confirm.offer.store}: {confirm.offer.total.text}, paid from {accounts.find((a) => a.id === paidFrom)?.label ?? "the account picked above"}.</span>
+                      <span className="muted" style={{ fontSize: 13 }}>Demo only: no real order goes to the shop and no money moves. The payment is recorded under Home so your budgets show it, and you can cancel it.</span>
+                      <div className="row" style={{ padding: 0, gap: 8, justifyContent: "flex-start" }}>
+                        <button type="button" disabled={busy || !paidFrom} onClick={placeOrder}>{busy ? "Placing…" : "Place the demo order"}</button>
+                        <button type="button" className="quiet" disabled={busy} onClick={() => setConfirm(null)}>Not now</button>
+                      </div>
+                    </div>
+                  )}
                 </>
               )}
-              {!searching && (
+              {!searching && !comparison && !typing && uae && (
+                <button type="button" style={{ justifySelf: "start" }} onClick={() => findPrice(n)}>Find the best price to buy it</button>
+              )}
+              {!searching && (typing || comparison) && (
                 <form className="stack" style={{ gap: 8 }} onSubmit={(e) => { e.preventDefault(); boughtTyped(n); }}>
-                  <span className="muted" style={{ fontSize: 13 }}>{comparison ? "Bought it somewhere else? " : ""}Say what you paid:</span>
+                  <span className="muted" style={{ fontSize: 13 }}>{comparison ? "Bought it yourself somewhere else? " : ""}Say what you paid:</span>
                   <div className="row" style={{ padding: 0, gap: 8 }}>
                     <input inputMode="decimal" placeholder="Amount" aria-label="Amount paid" value={typed.amount}
                       onChange={(e) => setTyped({ ...typed, amount: e.target.value })} style={{ flex: 1 }} />

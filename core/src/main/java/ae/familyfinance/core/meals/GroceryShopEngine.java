@@ -45,8 +45,16 @@ public final class GroceryShopEngine {
                        Instant checkedAt) {
     }
 
-    /** {@code best} null: no shop had it (or nothing was searched); {@code cost} is then the saved cost. */
-    public record Line(Want want, Pick best, Money cost, Money savedCost) {
+    /**
+     * {@code best} null: no shop had it (or nothing was searched); {@code cost} is then the saved cost.
+     * {@code atShops}: the cheapest fitting pack at each shop that has it, by {@link #shopKey}.
+     */
+    public record Line(Want want, Pick best, Money cost, Money savedCost, Map<String, Pick> atShops) {
+
+        /** This line at one shop, or null when that shop doesn't have it. */
+        public Pick at(String store) {
+            return atShops.get(shopKey(store));
+        }
     }
 
     /** A shop that has {@code lines} of the list, for {@code total} (those lines only); {@code missing} it doesn't have. */
@@ -84,7 +92,11 @@ public final class GroceryShopEngine {
             Candidate cheapest = perShop.values().stream()
                     .min(Comparator.comparingLong((Candidate c) -> c.price().minor()).thenComparing(c -> shopKey(c.store())))
                     .orElse(null);
+            Map<String, Pick> atShops = new LinkedHashMap<>();
             for (Map.Entry<String, Candidate> e : perShop.entrySet()) {
+                Candidate c = e.getValue();
+                atShops.put(e.getKey(), new Pick(c.store(), c.title(), c.price(), c.price().times(w.packs()), c.link(),
+                        c.source(), c.checkedAt()));
                 shopName.putIfAbsent(e.getKey(), e.getValue().store());
                 shopLines.merge(e.getKey(), 1, Integer::sum);
                 shopTotal.merge(e.getKey(), e.getValue().price().times(w.packs()), Money::plus);
@@ -106,7 +118,7 @@ public final class GroceryShopEngine {
             } else {
                 total = total.plus(cost);
             }
-            lines.add(new Line(w, pick, cost, savedCost));
+            lines.add(new Line(w, pick, cost, savedCost, Map.copyOf(atShops)));
         }
         int count = wants.size();
         List<Shop> shops = shopLines.entrySet().stream()
@@ -132,7 +144,7 @@ public final class GroceryShopEngine {
         return p * 2 >= saved && p * 2 <= saved * 5;
     }
 
-    static String shopKey(String store) {
+    public static String shopKey(String store) {
         return store == null ? "" : store.trim().toLowerCase(Locale.ROOT).replaceAll("[^a-z0-9]+", " ").trim();
     }
 }

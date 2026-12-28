@@ -32,7 +32,7 @@ from typing import TypedDict
 from langchain_core.runnables import RunnableConfig
 from langgraph.graph import END, START, StateGraph
 
-from . import bookkeeper, calculator, documents, gatekeeper, meals, outings, payments, planner, rules, shopper
+from . import bookkeeper, calculator, documents, gatekeeper, home_needs, meals, outings, payments, planner, rules, shopper
 from .spend_parser import PARENT_SAID, looks_like_spend
 
 
@@ -134,6 +134,8 @@ def route_message(state: ChatState) -> ChatState:
         return {"agent": Agent.PLANNER}
     if is_parent_payment(state):
         return {"agent": Agent.BOOKKEEPER}
+    if state.get("role") == "PARENT" and (home_needs.is_home_needs_question(text) or home_needs.is_groceries_buy(text)):
+        return {"agent": Agent.SHOPPER}
     if gatekeeper.amount_in(text) and _ASKING.search(text) or "afford" in text:
         return {"agent": Agent.GATEKEEPER}
     if meals.is_meals_question(text) or outings.is_outings_question(text) or calculator.is_calculator_question(text):
@@ -206,8 +208,12 @@ def planner_node(state: ChatState, config: RunnableConfig) -> ChatState:
 def shopper_node(state: ChatState, config: RunnableConfig) -> ChatState:
     ctx = config.get("configurable", {})
     core, me = ctx.get("core"), ctx.get("me")
+    message = state.get("message", "")
+    if core is not None and me is not None and me.role.value == "PARENT" and (
+            home_needs.is_home_needs_question(message) or home_needs.is_groceries_buy(message)):
+        return {"reply": home_needs.handle(core, me, message)}
     if core is not None and me is not None:
-        return {"reply": shopper.handle(core, me, state.get("message", ""), ctx.get("llm"))}
+        return {"reply": shopper.handle(core, me, message, ctx.get("llm"))}
     return {"reply": _PLACEHOLDER[Agent.SHOPPER]}
 
 

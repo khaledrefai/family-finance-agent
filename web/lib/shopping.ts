@@ -102,3 +102,33 @@ export const groceries = {
   prices: (extras: string[]) =>
     call<GroceryPrices>("/api/meals/shop", { method: "POST", body: JSON.stringify({ extras }) }),
 };
+
+// "Buy it for me" as a demo order: no real shop order, no real money. The core records the payment so the budgets
+// show it; Cancel takes it back (and puts a home need back on the list).
+export interface DemoOrder {
+  id: string;
+  kind: "HOME_NEED" | "GROCERIES";
+  ref: string; // "DEMO-482193"
+  store: string; // one shop, or "3 shops"
+  items: { name: string; store: string; title: string; packs: number; cost: MoneyView; link: string | null }[];
+  total: MoneyView;
+  status: "PLACED" | "CANCELLED";
+  arrivesOn: string;
+  paidFrom: string | null;
+  homeNeedId: string | null;
+  paymentId: string | null;
+  placedAt: string;
+  left: string[]; // grocery lines no shop had, to buy somewhere else
+  note: string;
+  warning: string | null;
+}
+
+export const orders = {
+  recent: () => call<DemoOrder[]>("/api/orders"),
+  homeNeed: (body: { needId: string; comparisonId: string; offerKey: string; paidFromAccountId: string }) =>
+    call<{ order: DemoOrder; board: HomeNeedsBoard }>("/api/orders/home-need", { method: "POST", body: JSON.stringify(body) }),
+  // store: everything at one shop; leave it out for the cheapest shop for each line
+  groceries: (body: { extras: string[]; store?: string; paidFromAccountId: string }) =>
+    call<DemoOrder>("/api/orders/groceries", { method: "POST", body: JSON.stringify(body) }),
+  cancel: (id: string) => call<DemoOrder>(`/api/orders/${id}`, { method: "DELETE" }),
+};

@@ -763,6 +763,30 @@ class CoreClient:
         _raise_for_core(resp)
         return resp.json()
 
+    # ------------------------------------------------------------ home needs and this week's groceries
+
+    def home_needs(self) -> dict:
+        """The postponed home needs, which fit until pay day (the core's check), and the facts to say."""
+        return self._get("/api/home-needs")
+
+    def add_home_need(self, name: str, estimate: str | None = None) -> dict:
+        """Puts a need on the list for later. The core parses the estimate text into fils."""
+        resp = self._http.post("/api/home-needs", json={"name": name, "estimate": estimate})
+        _raise_for_core(resp)
+        return resp.json()
+
+    def home_need_prices(self, need_id: str) -> dict:
+        """The usual price search for one need; the best offer is kept on it. Buying stays a parent's tap."""
+        resp = self._http.post(f"/api/home-needs/{need_id}/prices", json={}, timeout=60.0)
+        _raise_for_core(resp)
+        return resp.json()
+
+    def grocery_prices(self, extras: list[str] | None = None) -> dict:
+        """This week's shopping list priced in the shops, one search per line, reused for a week."""
+        resp = self._http.post("/api/meals/shop", json={"extras": extras or []}, timeout=60.0)
+        _raise_for_core(resp)
+        return resp.json()
+
     # ------------------------------------------------------------ weekly dinners
 
     def meals_board(self) -> dict:
