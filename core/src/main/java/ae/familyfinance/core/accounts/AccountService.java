@@ -42,7 +42,7 @@ public class AccountService {
 
     /** Family spending categories for payments a parent types in (kids' categories are in SpendCategory). */
     public static final List<String> CATEGORIES = List.of("GROCERIES", "EATING_OUT", "ENTERTAINMENT", "TRANSPORT",
-            "SHOPPING", "HOTEL", "HEALTH", "HOME", "CHARITY", "DEBT", "OTHER");
+            "SHOPPING", "HOTEL", "HEALTH", "HOME", "PARENTS_POCKET", "CHARITY", "DEBT", "OTHER");
 
     /** Pocket money a parent gives a child: it leaves the parent's box and lands in the child's wallet. */
     public static final String POCKET_MONEY = "POCKET_MONEY";

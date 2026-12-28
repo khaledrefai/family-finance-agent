@@ -318,6 +318,7 @@ public class BudgetService {
             case "DEBT" -> "Paying off a debt";
             case "CHARITY" -> "Charity";
             case "POCKET_MONEY" -> "Pocket money";
+            case "PARENTS_POCKET" -> "Parents' pocket money";
             default -> category.charAt(0) + category.substring(1).toLowerCase(java.util.Locale.ROOT).replace('_', ' ');
         };
     }
