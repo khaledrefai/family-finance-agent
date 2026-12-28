@@ -1,5 +1,7 @@
 """Agent service HTTP API (FastAPI). Run locally with:  uvicorn app.main:app --reload --port 8000"""
 
+from contextlib import asynccontextmanager
+
 from fastapi import Depends, FastAPI, Header, HTTPException
 from pydantic import BaseModel
 
@@ -12,8 +14,19 @@ from .spend_story import nudge
 from .core_client import CoreError, WaysToSave
 from .ways_to_save import write as write_ways_to_save
 from . import agent_loop, guard, interview, meals, money_check, outings, planner, shopper, summary
+from . import mcp_demo
 
-app = FastAPI(title="Family Finance Coach - agent service", version="0.1.0")
+# The demo family for Claude and ChatGPT at /mcp (read-only; see app/mcp_demo.py)
+_mcp_app = mcp_demo.asgi_app()
+
+
+@asynccontextmanager
+async def _lifespan(_app: FastAPI):
+    async with mcp_demo.server.session_manager.run():
+        yield
+
+
+app = FastAPI(title="Family Finance Coach - agent service", version="0.1.0", lifespan=_lifespan)
 
 
 class ChatIn(BaseModel):
@@ -248,3 +261,7 @@ def money_check_now(body: CheckIn | None = None, core: CoreClient = Depends(core
         return money_check.check(core, core.me(), trigger)
     except CoreError as e:
         raise HTTPException(status_code=e.status, detail=e.detail)
+
+
+# Last, so every route above wins: anything else (only /mcp) goes to the MCP server
+app.mount("/", _mcp_app)

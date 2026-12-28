@@ -58,6 +58,8 @@ services:
       AGENTS_READING_CACHE_S: ${AGENTS_READING_CACHE_S:-3600}
       AGENTS_ANSWER_CACHE_S: ${AGENTS_ANSWER_CACHE_S:-20}
       ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
+      # The demo family for Claude and ChatGPT at https://<domain>/mcp (read-only, demo family only): on or off
+      AGENTS_MCP_DEMO: ${AGENTS_MCP_DEMO:-on}
     depends_on:
       - core
 
