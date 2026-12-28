@@ -7,6 +7,8 @@ import { PriceResults, PriceSearching } from "../../../price-results";
 import { AccountPicker, Back, CardWarning, Loading, Masthead, UaeOnlyNote } from "../../../ui";
 import { useSession, useUaeFeatures } from "../../../use-session";
 import { savedNote } from "@/lib/saved";
+import { homeNeeds } from "@/lib/shopping";
+import Link from "next/link";
 
 // Compare prices before a big purchase: say what it is, the core searches the shops and ranks the offers by
 // payable total, then checks the best one against the family's free cash and the card's next bill.
@@ -32,6 +34,7 @@ function ComparePageLive() {
   // While a payment is being added the buttons wait, and an offer already added can't be added again
   const [paying, setPaying] = useState(false);
   const [boughtKeys, setBoughtKeys] = useState<Record<string, string>>({});
+  const [later, setLater] = useState<string | null>(null);
 
   // Start on the first card once the family's own accounts load
   useEffect(() => {
@@ -47,6 +50,7 @@ function ComparePageLive() {
     setWant(text);
     setFinding(true);
     setAdded(null);
+    setLater(null);
     setBoughtKeys({});
     try {
       setFound(await findPrices(text, live ? account : undefined));
@@ -68,6 +72,21 @@ function ComparePageLive() {
       });
       setAdded(savedNote(`Added: ${paid.amount.text} at ${o.store}, paid from ${paid.paidFrom}. It counts toward this month's budget.`));
       setBoughtKeys((m) => ({ ...m, [o.key]: "Added ✓" }));
+      setError(null);
+    } catch (err) {
+      setError((err as Error).message);
+    } finally {
+      setPaying(false);
+    }
+  }
+
+  // It doesn't fit now: keep it on the home needs list, at this best price, until it does
+  async function saveForLater(name: string, total: string) {
+    if (paying) return;
+    setPaying(true);
+    try {
+      await homeNeeds.add({ name: name.trim().slice(0, 120), estimate: total });
+      setLater(savedNote(`${name.trim()} is on your home needs list. The app says there when it fits.`));
       setError(null);
     } catch (err) {
       setError((err as Error).message);
@@ -128,6 +147,12 @@ function ComparePageLive() {
                 }} />
               )}
               {a.card?.fits && <p className="muted">Card check: the bill on {dayLongMonth(a.card.dueOn)} would be {a.card.billWith.text}, and that is covered.</p>}
+              {live && (a.verdict === "DOES_NOT_FIT" || (a.card && !a.card.fits)) && (
+                later
+                  ? <div className="sent-note" role="status">{later} <Link href="/parent/plan/home-needs" className="link">Home needs ›</Link></div>
+                  : <button type="button" className="quiet" style={{ justifySelf: "start" }} disabled={paying}
+                      onClick={() => saveForLater(want, (c.best!.total.minor / 100).toFixed(2))}>Put it off: save it to home needs</button>
+              )}
             </div>
           )}
           {added && <div className="sent-note" role="status">{added}</div>}

@@ -39,6 +39,7 @@ DELETE FROM saving_tip_decision WHERE family_id = '00000000-0000-0000-0000-00000
 DELETE FROM saving_tip_words  WHERE family_id = '00000000-0000-0000-0000-00000000f001';
 DELETE FROM outing_plan       WHERE family_id = '00000000-0000-0000-0000-00000000f001';
 DELETE FROM meal_plan         WHERE family_id = '00000000-0000-0000-0000-00000000f001';
+DELETE FROM home_need         WHERE family_id = '00000000-0000-0000-0000-00000000f001';
 DELETE FROM gold_holding      WHERE family_id = '00000000-0000-0000-0000-00000000f001';
 DELETE FROM gold_price        WHERE family_id = '00000000-0000-0000-0000-00000000f001';
 DELETE FROM fresh_start       WHERE family_id = '00000000-0000-0000-0000-00000000f001';
@@ -329,5 +330,12 @@ GROUP BY w.id;
 INSERT INTO demo_wallet_entry (wallet_id, kind, amount_minor, description) VALUES
  ('00000000-0000-0000-0000-0000000000d1', 'SAVINGS_MOVE', -12000, 'Into the headphones goal (demo money)'),
  ('00000000-0000-0000-0000-0000000000d2', 'SAVINGS_MOVE',  -7200, 'Into the building set goal (demo money)');
+
+-- Home needs Sara and Omar planned last month and put off because the month's money didn't stretch.
+-- Estimates are rough parent guesses; "Find the best price" replaces them with a shop's total.
+INSERT INTO home_need (family_id, name, estimate_minor, planned_for, position, added_by) VALUES
+ ('00000000-0000-0000-0000-00000000f001', 'Vacuum cleaner',                 45000, (date_trunc('month', current_date) - interval '1 month')::date, 1, '00000000-0000-0000-0000-0000000000a1'),
+ ('00000000-0000-0000-0000-00000000f001', 'Bed sheets for the kids'' rooms', 18000, (date_trunc('month', current_date) - interval '1 month')::date, 2, '00000000-0000-0000-0000-0000000000a1'),
+ ('00000000-0000-0000-0000-00000000f001', 'Water filter cartridges',        12000, (date_trunc('month', current_date) - interval '1 month')::date, 3, '00000000-0000-0000-0000-0000000000a2');
 
 RESET TIME ZONE;

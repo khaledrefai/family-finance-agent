@@ -32,11 +32,28 @@ import java.util.Set;
 public class MealsController {
 
     private final MealsService meals;
+    private final GroceryShopService shop;
     private final UaeOnly uae;
 
-    public MealsController(MealsService meals, UaeOnly uae) {
+    public MealsController(MealsService meals, GroceryShopService shop, UaeOnly uae) {
         this.meals = meals;
+        this.shop = shop;
         this.uae = uae;
+    }
+
+    /** {@code extras}: things to buy this week that aren't on the dinners' list ("washing powder"). */
+    public record ShopBody(@Size(max = GroceryShopService.MAX_EXTRAS) List<@Size(max = 80) String> extras) {
+    }
+
+    /**
+     * Parents: this week's shopping list priced in the shops (one search per line, reused for a week), the cheapest
+     * shop for each line and what the list costs in one place. Nothing is bought or recorded here.
+     */
+    @PostMapping("/shop")
+    public GroceryShopService.GroceryPrices shop(@AuthenticationPrincipal Jwt jwt, @Valid @RequestBody(required = false) ShopBody body) {
+        CurrentMember me = CurrentMember.from(jwt);
+        uae.require(me.familyId(), "Grocery prices come from UAE shops, so they");
+        return shop.prices(me, body == null ? List.of() : body.extras());
     }
 
     private static final String UAE_ONLY = "Weekly dinners use UAE supermarket prices, so they";

@@ -348,6 +348,7 @@ function MealsPageLive() {
           </div>
           <p style={{ margin: 0 }}>{board.saved.weekLabel}: {board.saved.nights.map((n) => n.kind === "COOK" ? n.name : "delivery").join(", ")}</p>
           {board.saved.savedBy && <span className="muted">Saved by {board.saved.savedBy}</span>}
+          <Link href="/parent/plan/groceries" className="link">Find the best prices and buy this week&apos;s groceries ›</Link>
         </div>
       )}
 

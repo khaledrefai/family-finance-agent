@@ -127,7 +127,23 @@ export default function PlanPage() {
         />
       </Link>
 
+      <Link href="/parent/plan/home-needs" className="card" style={{ display: "grid", gap: 4, color: "inherit", textDecoration: "none" }}>
+        <div className="row" style={{ padding: 0 }}>
+          <span className="card-title">Home needs</span>
+          <span className="link">See what fits ›</span>
+        </div>
+        <span className="muted">Things for the home you put off when money was short, and which fit before pay day now.</span>
+      </Link>
+
       {uaeFeatures() ? <>
+      <Link href="/parent/plan/groceries" className="card" style={{ display: "grid", gap: 4, color: "inherit", textDecoration: "none" }}>
+        <div className="row" style={{ padding: 0 }}>
+          <span className="card-title">This week&apos;s groceries</span>
+          <span className="link">Best prices ›</span>
+        </div>
+        <span className="muted">The week&apos;s shopping list priced in UAE shops, then one payment under Groceries.</span>
+      </Link>
+
       <Link href="/parent/plan/meals" className="card" style={{ display: "grid", gap: 4, color: "inherit", textDecoration: "none" }}>
         <div className="row" style={{ padding: 0 }}>
           <span className="card-title">Weekly dinners</span>
