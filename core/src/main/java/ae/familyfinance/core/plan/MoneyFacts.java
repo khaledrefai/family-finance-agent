@@ -391,6 +391,7 @@ public class MoneyFacts {
             case "ENTERTAINMENT" -> "Entertainment";
             case "TRANSPORT" -> "Transport";
             case "POCKET_MONEY" -> "Pocket money";
+            case "PARENTS_POCKET" -> "Parents' pocket money";
             case "SHOPPING" -> "Shopping";
             case "HOME" -> "Home";
             case "HEALTH" -> "Health";

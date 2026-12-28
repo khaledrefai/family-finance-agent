@@ -31,12 +31,15 @@ class StarterBudgetEngineTest {
         assertThat(amount(s, "TRANSPORT")).isEqualTo(100_000);      // 2 × 500
         assertThat(amount(s, "EATING_OUT")).isEqualTo(120_000);     // 2 × 400 + 2 × 200
         assertThat(amount(s, "ENTERTAINMENT")).isEqualTo(100_000);  // 2 × 300 + 2 × 200
+        assertThat(amount(s, "PARENTS_POCKET")).isEqualTo(50_000);  // 2 × 250, nothing per child
         assertThat(s.pocket()).extracting(p -> p.weekly().minor()).containsExactly(10_000L, 6_000L);
-        // 6,000 of budgets + pocket money as a month (100 and 60 a week × 52 ÷ 12)
-        assertThat(s.total().minor()).isEqualTo(600_000 + 43_333 + 26_000);
+        // 6,500 of budgets + pocket money as a month (100 and 60 a week × 52 ÷ 12)
+        assertThat(s.total().minor()).isEqualTo(650_000 + 43_333 + 26_000);
         assertThat(s.room().text()).isEqualTo("AED 17,300");
         assertThat(s.lines().get(0).reason()).isEqualTo("A starting point: AED 900 a month per adult and AED 500 per child");
-        assertThat(s.lines()).extracting(Line::bucket).containsExactly("EVERYDAY", "EVERYDAY", "FUN", "FUN");
+        assertThat(s.lines()).extracting(Line::bucket).containsExactly("EVERYDAY", "EVERYDAY", "FUN", "FUN", "FUN");
+        assertThat(s.lines().get(4).label()).isEqualTo("Parents' pocket money");
+        assertThat(s.lines().get(4).reason()).isEqualTo("A starting point: AED 250 a month per adult");
     }
 
     @Test
@@ -47,8 +50,8 @@ class StarterBudgetEngineTest {
         assertThat(s.cut()).isTrue();
         assertThat(s.cap().text()).isEqualTo("AED 1,800");
         assertThat(s.total().minor()).isLessThanOrEqualTo(s.cap().minor());
-        // Groceries start at AED 2,300 of AED 5,533.33 in all: × 1,800 ÷ 5,533.33 = AED 748.20, down to AED 700
-        assertThat(amount(s, "GROCERIES")).isEqualTo(70_000);
+        // Groceries start at AED 2,300 of AED 6,033.33 in all: × 1,800 ÷ 6,033.33 = AED 686.19, down to AED 650
+        assertThat(amount(s, "GROCERIES")).isEqualTo(65_000);
         assertThat(s.pocket().get(0).weekly().minor() % 500).isZero();
         assertThat(s.note()).contains("60% of the AED 3,000 left after commitments");
     }

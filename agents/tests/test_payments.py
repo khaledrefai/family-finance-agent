@@ -267,3 +267,22 @@ def test_charity_said_in_chat_is_recorded_as_charity(fake_core):
     as_parent(fake_core)
     TestClient(app).post("/chat", json={"message": "donated 200 to the Red Crescent"}, headers=AUTH)
     assert fake_core.payments[0]["category"] == "CHARITY"
+
+
+# ---------------------------------------------------------------- the parents' own pocket money (khaled 2026-12-28)
+
+@pytest.mark.parametrize("message", [
+    "haircut 60 from my pocket money",
+    "paid 40 for a haircut from my pocket money",
+    "coffee 18 for myself",
+    "treated myself to a book 75",
+])
+def test_a_parents_own_spending_counts_in_their_pocket_money(message):
+    assert payments.is_payment(message)
+    assert not payments.is_pocket_money(message)
+    assert payments.read_payments(message)[0].category == "PARENTS_POCKET"
+
+
+def test_pocket_money_for_a_child_is_still_for_the_child():
+    assert payments.is_pocket_money("gave Layla 50 pocket money")
+    assert payments.guess_category("gave Layla 50 pocket money") != "PARENTS_POCKET"

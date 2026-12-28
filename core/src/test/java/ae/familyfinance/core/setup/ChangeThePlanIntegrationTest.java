@@ -82,7 +82,7 @@ class ChangeThePlanIntegrationTest extends PostgresIntegrationTest {
     @Test
     void budgets_and_pocket_money_can_be_changed_after_setup() throws Exception {
         JsonNode now = read(send(get("/api/setup/budgets/current"), null).andExpect(status().isOk()));
-        assertThat(now.get("lines")).hasSize(4);
+        assertThat(now.get("lines")).hasSize(5);
         assertThat(now.get("lines").get(0).get("category").asText()).isEqualTo("GROCERIES");
         assertThat(now.get("lines").get(0).get("amount").get("text").asText()).isEqualTo("AED 2,000");
         assertThat(now.get("lines").get(3).get("amount").get("minor").asLong()).isZero(); // entertainment was left out

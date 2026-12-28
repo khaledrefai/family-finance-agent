@@ -33,6 +33,9 @@ public final class StarterBudgetEngine {
     static final int BUFFER_MONTHS = 3;
     static final long BUFFER_ROUND_MINOR = 100_000;
 
+    /** The parents' own pocket money: a monthly budget like the others, paid for by the parents themselves. */
+    public static final String PARENTS_POCKET = "PARENTS_POCKET";
+
     /** A budget's starting point: so much per adult and per child each month. */
     record Start(String category, String label, String bucket, long adultMinor, long childMinor) {
     }
@@ -41,7 +44,10 @@ public final class StarterBudgetEngine {
             new Start("GROCERIES", "Groceries", "EVERYDAY", 90_000, 50_000),
             new Start("TRANSPORT", "Transport", "EVERYDAY", 50_000, 0),
             new Start("EATING_OUT", "Eating out", "FUN", 40_000, 20_000),
-            new Start("ENTERTAINMENT", "Entertainment", "FUN", 30_000, 20_000));
+            new Start("ENTERTAINMENT", "Entertainment", "FUN", 30_000, 20_000),
+            // Each parent's own spending money (a haircut, a coffee, a gift for a friend): one budget for both,
+            // so the list of its payments shows who spent each one
+            new Start(PARENTS_POCKET, "Parents' pocket money", "FUN", 25_000, 0));
 
     /** Weekly pocket money by age band (the demo family: Layla 13 gets AED 100, Adam 9 gets AED 60). */
     static final Map<AgeBand, Long> POCKET_WEEKLY = Map.of(

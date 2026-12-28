@@ -251,7 +251,8 @@ export interface PocketKid {
 export const PAYMENT_CATEGORIES: { key: string; label: string }[] = [
   { key: "GROCERIES", label: "Groceries" }, { key: "EATING_OUT", label: "Eating out" }, { key: "ENTERTAINMENT", label: "Entertainment" },
   { key: "TRANSPORT", label: "Transport" }, { key: "SHOPPING", label: "Shopping" }, { key: "HOTEL", label: "Hotel" },
-  { key: "HEALTH", label: "Health" }, { key: "HOME", label: "Home" }, { key: "CHARITY", label: "Charity" }, { key: "DEBT", label: "Paying off a debt" },
+  { key: "HEALTH", label: "Health" }, { key: "HOME", label: "Home" },
+  { key: "PARENTS_POCKET", label: "Parents' pocket money" }, { key: "CHARITY", label: "Charity" }, { key: "DEBT", label: "Paying off a debt" },
   { key: "OTHER", label: "Other" },
 ];
 

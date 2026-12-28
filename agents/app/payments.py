@@ -51,6 +51,10 @@ _CATEGORY_WORDS: list[tuple[str, tuple[str, ...]]] = [
     ("CHARITY", ("charity", "charities", "donation", "donations", "donate", "donated", "zakat", "zakah", "sadaqah",
                  "sadaqa", "sadaka", "red crescent", "dar al ber", "beit al khair", "dubai cares", "mosque",
                  "orphan", "orphans", "iftar meals", "fitrah", "fitra")),
+    # A parent's own spending money (core category PARENTS_POCKET, the "Parents' pocket money" budget)
+    ("PARENTS_POCKET", ("my pocket money", "our pocket money", "my own pocket money", "my allowance",
+                        "parents' pocket money", "parents pocket money", "for myself", "for my self", "treat myself",
+                        "treated myself", "personal spending", "my personal", "my own money")),
     ("HOTEL", ("hotel", "resort", "airbnb", "staycation", "chalet")),
     ("GROCERIES", ("grocery", "groceries", "supermarket", "carrefour", "lulu", "spinneys", "waitrose", "union coop",
                    "coop", "choithrams", "vegetables", "fruit", "milk", "bread", "meat", "chicken", "rice",
@@ -74,6 +78,7 @@ _CATEGORY_WORDS: list[tuple[str, tuple[str, ...]]] = [
 
 _LABELS = {"GROCERIES": "Groceries", "EATING_OUT": "Eating out", "ENTERTAINMENT": "Entertainment",
            "TRANSPORT": "Transport", "SHOPPING": "Shopping", "HOTEL": "Hotel", "HEALTH": "Health", "HOME": "Home",
+           "PARENTS_POCKET": "Parents' pocket money",
            "CHARITY": "Charity", "DEBT": "Paying off a debt", "POCKET_MONEY": "Pocket money", "OTHER": "Other"}
 
 _FILLER = {
@@ -138,6 +143,8 @@ def is_move(message: str) -> bool:
 # ("Layla's weekly pocket money should be 60") or a question.
 _POCKET = re.compile(r"\b(pocket[ -]?money|allowance)\b", re.I)
 _GAVE = re.compile(r"\b(gave|give|given|giving|paid|pay|handed|sent|send|put|topped up)\b", re.I)
+# The parent's own pocket money ("paid 40 for a haircut from my pocket money") is spending, not money for a child
+_OWN_POCKET = re.compile(r"\b(my|our|own|parents'?)\s+(own\s+)?(pocket[ -]?money|allowance)\b", re.I)
 _POCKET_NOT_YET = re.compile(r"\b(plan|planning|going to|will|tomorrow|next|should|set|change|raise|lower|budget|"
                              r"every|each|per week|a week|per month|a month)\b", re.I)
 
@@ -145,7 +152,7 @@ _POCKET_NOT_YET = re.compile(r"\b(plan|planning|going to|will|tomorrow|next|shou
 def is_pocket_money(message: str) -> bool:
     """A parent saying they gave a child pocket money, with an amount."""
     return (bool(amounts_in(message)) and bool(_POCKET.search(message)) and bool(_GAVE.search(message))
-            and not any(p.search(message) for p in (_QUESTION, _WHAT_IF, _POCKET_NOT_YET)))
+            and not any(p.search(message) for p in (_QUESTION, _WHAT_IF, _POCKET_NOT_YET, _OWN_POCKET)))
 
 
 def kid_named(message: str, kids: list[Member]) -> Member | None:
