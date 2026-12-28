@@ -1070,3 +1070,8 @@ button.chat-plus { display: inline-flex; align-items: center; justify-content: c
 .home-chat form input { min-width: 0; }
 .home-chat form { gap: 8px; }
 .home-chat form button[type="submit"] { padding-inline: 14px; }
+
+/* Home needs: whether a postponed need fits before pay day */
+.stamp-mini.fits { color: var(--approved); background: var(--approved-wash); white-space: nowrap; }
+.stamp-mini.tight { color: var(--waiting); background: var(--waiting-wash); white-space: nowrap; }
+.stamp-mini.wait { color: var(--ink-soft); white-space: nowrap; }

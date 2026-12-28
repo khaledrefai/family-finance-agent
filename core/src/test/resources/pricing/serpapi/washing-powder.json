@@ -1,0 +1,50 @@
+{
+ "search_metadata": {
+  "id": "replay",
+  "status": "Success",
+  "created_at": "2026-12-28 10:00:00 UTC"
+ },
+ "search_parameters": {
+  "engine": "google_shopping",
+  "q": "washing powder",
+  "gl": "ae",
+  "hl": "en",
+  "google_domain": "google.ae"
+ },
+ "shopping_results": [
+  {
+   "position": 1,
+   "title": "Ariel Washing Powder 2.5 kg",
+   "product_link": "https://www.google.ae/shopping/product/2001",
+   "source": "Carrefour UAE",
+   "price": "AED 32.50",
+   "extracted_price": 32.5,
+   "delivery": "AED 10.00 delivery"
+  },
+  {
+   "position": 2,
+   "title": "Persil Washing Powder 2.5 kg",
+   "product_link": "https://www.google.ae/shopping/product/2002",
+   "source": "Lulu Hypermarket",
+   "price": "AED 29.00",
+   "extracted_price": 29.0
+  },
+  {
+   "position": 3,
+   "title": "Tide Washing Powder 3 kg",
+   "product_link": "https://www.google.ae/shopping/product/2003",
+   "source": "noon",
+   "price": "AED 34.00",
+   "extracted_price": 34.0,
+   "delivery": "Free delivery"
+  },
+  {
+   "position": 4,
+   "title": "Dispenser for washing powder",
+   "product_link": "https://www.google.ae/shopping/product/2004",
+   "source": "noon",
+   "price": "AED 9.00",
+   "extracted_price": 9.0
+  }
+ ]
+}

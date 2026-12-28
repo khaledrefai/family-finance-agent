@@ -248,13 +248,31 @@ public class PricingService {
 
     /** A search by the rules of SEARCH_LIVE, or null when there is no search result to use. */
     Search search(String query) {
+        return search(query, cacheFor);
+    }
+
+    /** What one search found, with no ranking, no re-check and no affordability check. */
+    public record Found(List<Candidate> candidates, Source source, Instant at) {
+    }
+
+    /**
+     * One search, nothing more: for a list of many cheap things (the week's groceries), where a re-check per line would
+     * cost three more paid searches each. A cached search younger than {@code maxAge} is used without searching again.
+     * Empty when SEARCH_LIVE is off or nothing could be searched.
+     */
+    public Optional<Found> searchOnly(String query, Duration maxAge) {
+        Search s = search(query, maxAge);
+        return s == null ? Optional.empty() : Optional.of(new Found(s.candidates(), s.source(), s.at()));
+    }
+
+    private Search search(String query, Duration maxAge) {
         if (mode == Mode.OFF) {
             return null;
         }
         String key = source.engine() + "|" + Words.normal(query);
         Optional<Cached> cached = cached(key);
         Instant now = clock.instant();
-        if (cached.isPresent() && (mode == Mode.CACHE || cached.get().at().plus(cacheFor).isAfter(now))) {
+        if (cached.isPresent() && (mode == Mode.CACHE || cached.get().at().plus(maxAge).isAfter(now))) {
             return parse(cached.get().body(), Source.CACHE, cached.get().at());
         }
         if (mode == Mode.LIVE && source.available()) {
