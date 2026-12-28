@@ -16,9 +16,17 @@ import org.springframework.web.bind.annotation.RestController;
 public class BudgetController {
 
     private final BudgetService budgets;
+    private final BucketSpendService byBucket;
 
-    public BudgetController(BudgetService budgets) {
+    public BudgetController(BudgetService budgets, BucketSpendService byBucket) {
         this.budgets = budgets;
+        this.byBucket = byBucket;
+    }
+
+    /** This month's planned, spent and left for each money bucket, with its budgets underneath. */
+    @GetMapping("/by-bucket")
+    public BucketSpendEngine.Table byBucket(@AuthenticationPrincipal Jwt jwt) {
+        return byBucket.table(CurrentMember.from(jwt));
     }
 
     /** This month's family budgets: spent so far, the limit, and the overspend alerts. */

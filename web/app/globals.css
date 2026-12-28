@@ -1027,3 +1027,17 @@ main.with-tabs.with-fab { padding-bottom: 170px; }
 .money-tiles svg { color: var(--ink-soft); margin-bottom: 4px; }
 .money-tiles b { font-size: 15px; font-weight: 600; }
 .money-tiles span { font-size: 13px; color: var(--ink-soft); line-height: 1.3; }
+
+/* Planned and spent by bucket (Budgets page): one table, buckets bold, their budgets indented under them */
+.pvs { width: 100%; border-collapse: collapse; font-size: 14px; font-variant-numeric: tabular-nums; }
+.pvs th, .pvs td { padding: 6px 4px; text-align: right; white-space: nowrap; }
+.pvs th[scope="row"], .pvs thead th:first-child { text-align: left; white-space: normal; }
+.pvs thead th { font-size: 12px; font-weight: 600; color: var(--ink-soft); border-bottom: 1px solid var(--rule); }
+.pvs tbody + tbody .pvs-bucket th, .pvs tbody + tbody .pvs-bucket td { border-top: 1px solid var(--rule-soft); }
+.pvs-bucket th, .pvs-bucket td { font-weight: 600; padding-top: 10px; }
+.pvs-line th { font-weight: 400; padding-left: 20px; }
+.pvs-line td { color: var(--ink-soft); }
+.pvs-line td.over, .pvs td.over { color: var(--declined); font-weight: 600; }
+.pvs-note td { text-align: left; font-size: 12px; padding: 0 4px 6px 20px; white-space: normal; }
+.pvs tfoot th, .pvs tfoot td { font-weight: 700; border-top: 2px solid var(--rule); padding-top: 8px; }
+.pvs .link { min-height: 32px; font-weight: 400; }

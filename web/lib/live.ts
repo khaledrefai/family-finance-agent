@@ -312,8 +312,24 @@ export const rulesApi = {
   off: (id: string) => call<void>(`/api/rules/${id}/off`, { method: "POST" }),
 };
 
+// Planned, spent and left for each money bucket this month, with its budgets underneath (GET /api/budgets/by-bucket).
+// spent is null for a bucket that keeps money rather than spends it (goals, set aside for investing).
+// planned is null on a row of spending with no budget. Every number is the core's.
+export interface BucketSpendRow {
+  category: string | null; label: string; planned: MoneyView | null; spent: MoneyView;
+  left: MoneyView | null; over: MoneyView | null; percent: number; note: string | null;
+}
+export interface BucketSpend {
+  kind: string; label: string; planned: MoneyView; spent: MoneyView | null; left: MoneyView | null;
+  over: MoneyView | null; percent: number; note: string | null; rows: BucketSpendRow[];
+}
+export interface BucketSpendTable {
+  monthLabel: string; confirmed: boolean; planned: MoneyView; spent: MoneyView; left: MoneyView; buckets: BucketSpend[];
+}
+
 export const advice = {
   budgets: () => call<BudgetMonth>("/api/budgets"),
+  byBucket: () => call<BucketSpendTable>("/api/budgets/by-bucket"),
   allOut: () => call<AllOut>("/api/budgets/all-out"),
   spending: (category: string, month?: string | null) =>
     call<BudgetSpending>(`/api/budgets/${encodeURIComponent(category)}/spending${month ? `?month=${month}` : ""}`),
@@ -668,7 +684,7 @@ export function fromAccount(a: Account): AccountRow {
   };
 }
 
-const BUCKET_STYLE: Record<string, { id: string; color: string; optional?: boolean }> = {
+export const BUCKET_STYLE: Record<string, { id: string; color: string; optional?: boolean }> = {
   COMMITMENTS: { id: "commitments", color: "var(--s1)" },
   EVERYDAY: { id: "everyday", color: "var(--s2)" },
   GOALS: { id: "goals", color: "var(--s3)" },
