@@ -24,6 +24,10 @@ export default function FeedbackResultsPage() {
       <div className="stack">
         <Back href="/parent/feedback" label="Feedback" />
         <p className="error" role="alert">{error}</p>
+        <p className="muted" style={{ fontSize: 14 }}>
+          You are logged in as {me.displayName}. The app owner&apos;s login usernames go in FEEDBACK_ADMINS (GitHub:
+          Settings, Environments, production, as a variable or a secret), comma-separated. Then run Deploy again.
+        </p>
       </div>
     );
   }
