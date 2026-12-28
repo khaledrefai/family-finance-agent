@@ -13,6 +13,8 @@ const nextConfig: NextConfig = {
     return [
       { source: "/api/:path*", destination: `${coreUrl}/api/:path*` },
       { source: "/agent/:path*", destination: `${agentsUrl}/:path*` },
+      // The demo family for Claude and ChatGPT (read-only MCP server in the agent service, agents/app/mcp_demo.py)
+      { source: "/mcp", destination: `${agentsUrl}/mcp` },
     ];
   },
 };
