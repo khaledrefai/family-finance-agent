@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useRef, useState } from "react";
 import { agent, AgentStep } from "@/lib/api";
-import { core, rulesApi } from "@/lib/live";
+import { advice, BucketSpendTable, core, rulesApi } from "@/lib/live";
 import { useVoice } from "./voice";
 
 interface Turn {
@@ -15,7 +15,14 @@ interface Turn {
   planned?: boolean;
   // Payments the Bookkeeper just recorded from the parent's words: one tap takes them back
   recorded?: { ids: string[]; state: "saved" | "busy" | "undone"; note?: string };
+  // After a "how are we doing" answer: the month by money bucket, straight from the core, as a card under the words
+  buckets?: BucketSpendTable;
 }
+
+// The agent tools whose answers are about this month's money: their answer gets the bucket card under it
+const MONTH_TOOLS = ["budgets_this_month", "money_this_month"];
+// The same questions in words, for when the AI is off and the fixed path answers
+const MONTH_ASK = /\b(how are we doing|how('s| is) (the|this) month|over budget|budgets?)\b/i;
 
 // The Gatekeeper's answer after drafting a rule: I've written this down as a rule: "No energy drinks for Layla" (...)
 const DRAFTED = /I've written this down as a rule: "([^"]+)"/;
@@ -31,6 +38,9 @@ export function AgentChat({
   source,
   onReply,
   voice,
+  leading,
+  buckets = false,
+  className,
 }: {
   title: string;
   placeholder: string;
@@ -39,6 +49,11 @@ export function AgentChat({
   source?: string;
   onReply?: () => void;
   voice?: "on" | "locked";
+  // Something at the start of the message row, like the + that opens every action (parents' Chat home)
+  leading?: React.ReactNode;
+  // Parents only: show the month by money bucket under an answer about this month's money
+  buckets?: boolean;
+  className?: string;
 }) {
   const [text, setText] = useState("");
   const [turns, setTurns] = useState<Turn[]>([]);
@@ -91,9 +106,12 @@ export function AgentChat({
       const label = [res.reply, ...(res.steps ?? []).map((s) => s.result)].map((t) => t.match(DRAFTED)?.[1]).find(Boolean);
       const draft = label ? (await rulesApi.list().catch(() => [])).find((r) => r.status === "DRAFT" && r.label === label) : undefined;
       const ids = (res.steps ?? []).filter((s) => s.tool === "record_payment").flatMap((s) => s.refs ?? []);
+      const table = buckets && !ids.length && ((res.steps ?? []).some((s) => s.ok && MONTH_TOOLS.includes(s.tool)) || MONTH_ASK.test(message))
+        ? await advice.byBucket().catch(() => undefined) : undefined;
+      if (mine !== round.current) return;
       setTurns((t) => [...t, {
         from: "agent", text: res.reply, rule: draft && { id: draft.id, state: "draft" }, steps: res.steps, planned: res.planned,
-        recorded: ids.length ? { ids, state: "saved" } : undefined,
+        recorded: ids.length ? { ids, state: "saved" } : undefined, buckets: table,
       }]);
       if (fromVoice) v.speak(res.reply);
       onReply?.();
@@ -129,7 +147,7 @@ export function AgentChat({
   }
 
   return (
-    <section className="panel chat" aria-label={title}>
+    <section className={`panel chat${className ? ` ${className}` : ""}`} aria-label={title}>
       <div className="chat-head">
         <strong>{title}</strong>
         {turns.length > 0 && (
@@ -168,6 +186,7 @@ export function AgentChat({
                 </Link>
               )}
               {t.recorded?.note && <p className="muted" role="status">{t.recorded.note}</p>}
+              {t.buckets && <BucketCard t={t.buckets} />}
               {t.steps && t.steps.length > 0 && <Steps steps={t.steps} planned={!!t.planned} />}
               {source && <p className="turn-source">{source}</p>}
             </div>
@@ -185,11 +204,13 @@ export function AgentChat({
         </div>
       )}
       <form
+        className={leading ? "has-lead" : undefined}
         onSubmit={(e) => {
           e.preventDefault();
           send(text);
         }}
       >
+        {leading}
         <input ref={input} aria-label={title} placeholder={v.listening ? "Listening…" : placeholder}
           value={v.listening ? v.heard : text} readOnly={v.listening}
           onChange={(e) => { setText(e.target.value); if (!e.target.value) setCheckHeard(false); }} />
@@ -274,5 +295,39 @@ function Steps({ steps, planned }: { steps: AgentStep[]; planned: boolean }) {
         ))}
       </ol>
     </details>
+  );
+}
+
+// The month by money bucket, under an answer about this month: planned, spent and left, with what is over in red.
+// Every figure is the core's (GET /api/budgets/by-bucket); the full table with each budget is on Budgets.
+function BucketCard({ t }: { t: BucketSpendTable }) {
+  const num = (m: { text: string }) => m.text.replace(/^[A-Z]{3}\s*/, "");
+  const over = t.buckets.flatMap((b) => b.rows).filter((r) => r.over && r.over.minor > 0);
+  return (
+    <section className="chat-card" aria-label={`${t.monthLabel} by money bucket`}>
+      <b>{t.monthLabel} by bucket</b>
+      <table className="pvs">
+        <thead>
+          <tr><th scope="col">Bucket</th><th scope="col">Planned</th><th scope="col">Spent</th><th scope="col">Left</th></tr>
+        </thead>
+        <tbody>
+          {t.buckets.map((b) => (
+            <tr key={b.kind} className="pvs-bucket">
+              <th scope="row">{b.label}</th>
+              <td>{num(b.planned)}</td>
+              <td className={b.over && b.over.minor > 0 ? "over" : undefined}>{b.spent ? num(b.spent) : <span className="muted">–</span>}</td>
+              {b.over && b.over.minor > 0 ? <td className="over">−{num(b.over)}</td> : <td>{b.left ? num(b.left) : <span className="muted">–</span>}</td>}
+            </tr>
+          ))}
+        </tbody>
+      </table>
+      {over.map((r) => (
+        <p key={r.label} className="chat-card-over">
+          <span>{r.label}: {r.over!.text} over</span>
+          {r.category && <Link href={`/parent/money/budgets/spending?c=${r.category}`} className="link">See payments</Link>}
+        </p>
+      ))}
+      <Link href="/parent/money/budgets" className="link">Open Budgets</Link>
+    </section>
   );
 }

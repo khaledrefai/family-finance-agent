@@ -129,9 +129,8 @@ type Tab = { href: string; label: string; icon: keyof typeof ICONS; also?: strin
 // Parent tabs are named after jobs: what needs me (Today), where the money is (Money), what went out and what is still to pay (Spending),
 // the months ahead (Plan) and the people and settings (Family). Chat is a button at the top of every parent screen.
 const PARENT_TABS: Tab[] = [
-  { href: "/parent", label: "Today", icon: "today", also: ["/parent/why", "/parent/summary", "/parent/alerts", "/parent/agents"] },
-  { href: "/parent/money", label: "Money", icon: "money" },
-  { href: "/parent/bills", label: "Spending", icon: "receipt", also: ["/parent/plan/income-bills", "/parent/plan/tax"] },
+  { href: "/parent", label: "Chat", icon: "ask", also: ["/parent/today", "/parent/ask", "/parent/why", "/parent/summary", "/parent/alerts", "/parent/agents"] },
+  { href: "/parent/money", label: "Money", icon: "money", also: ["/parent/bills", "/parent/plan/income-bills", "/parent/plan/tax"] },
   { href: "/parent/plan", label: "Plan", icon: "plan" },
   { href: "/parent/family", label: "Family", icon: "family", also: ["/parent/plan/start-over", "/parent/feedback"] },
 ];
@@ -178,25 +177,16 @@ export function TabBar({ who }: { who: "parent" | "child" }) {
   );
 }
 
-// Every parent screen's header carries a Chat button at the top right (Chat has no tab), beside the screen's own action.
+// A screen's title, with its own action (like the bell) on the right. Chat is the parents' first tab, so no screen
+// needs a Chat button of its own.
 export function Masthead({ title, sub, action }: { title: string; sub?: string; action?: React.ReactNode }) {
-  const path = usePathname() ?? "";
-  const chat = path.startsWith("/parent") && !path.startsWith("/parent/ask");
   return (
     <header className="masthead">
       <div>
         <h1>{title}</h1>
         {sub && <p className="muted">{sub}</p>}
       </div>
-      {chat ? (
-        <span className="head-actions">
-          {action}
-          <Link href="/parent/ask" className="chat-btn" aria-label="Chat with the coach">
-            <Icon name="ask" size={18} />
-            <span>Chat</span>
-          </Link>
-        </span>
-      ) : action}
+      {action}
     </header>
   );
 }

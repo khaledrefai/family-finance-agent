@@ -61,7 +61,7 @@ public final class LivePolicy {
                 for (Member p : parents) {
                     if (!p.id().equals(e.subject())) {
                         notes.add(new Note(p.id(), who + " asks for " + title,
-                                amount + ". " + orDefault(e.get("summary"), "It is waiting for you on Today."), "/parent", false));
+                                amount + ". " + orDefault(e.get("summary"), "It is waiting for you in Chat."), "/parent", false));
                     }
                 }
             }

@@ -286,7 +286,7 @@ function AddSpending() {
       )}
 
       <p className="turn-agent" style={{ fontSize: 14 }}>
-        Faster: tell <Link href="/parent/ask">Chat</Link> in your own words, like "taxi to the airport 85 dirhams cash" or "took 500 cash out of ENBD".
+        Faster: tell <Link href="/parent">Chat</Link> in your own words, like "taxi to the airport 85 dirhams cash" or "took 500 cash out of ENBD".
       </p>
     </div>
   );

@@ -6,7 +6,7 @@ import { day, useAccounts, useMoney } from "@/lib/live";
 import { Statement, statementApi } from "@/lib/statement";
 import { Line } from "../money/statement/lines";
 import { aed } from "@/lib/api";
-import { Loading, Masthead } from "../../ui";
+import { Back, Loading, Masthead } from "../../ui";
 import { useSession } from "../../use-session";
 import { PayArrived } from "../pay-arrived";
 import { BeforePay } from "../before-pay";
@@ -44,6 +44,7 @@ export default function SpendingPage() {
 
   return (
     <div className="stack">
+      <Back href="/parent/money" label="Money" />
       <Masthead title="Spending" sub="What went out, and what is still to pay" />
 
       <div id="pay" style={{ display: "grid", gap: 12 }}>

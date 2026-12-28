@@ -6,9 +6,11 @@ import { Back, Icon, Masthead } from "../../ui";
 
 // Header of the Money tab and its sections. A row of five small headers didn't fit on a phone, so the Money overview
 // shows the sections as four big tiles (two by two), and each section page has its own title with a way back to Money.
-// Adding spending is on the + button, bills on the Spending tab.
+// Spending (what went out and the bills still to pay, /parent/bills) leads as a wide tile: it was a tab of its own
+// before Chat became the home. Adding spending is on the + button.
 const SECTIONS: { href: string; title: string; text: string; icon: Parameters<typeof Icon>[0]["name"] }[] = [
-  { href: "/parent/money/statement", title: "Statement", text: "Every payment in and out", icon: "receipt" },
+  { href: "/parent/bills", title: "Spending and bills", text: "What went out this month, and what is still to pay", icon: "receipt" },
+  { href: "/parent/money/statement", title: "Statement", text: "Every payment in and out", icon: "pen" },
   { href: "/parent/money/budgets", title: "Budgets", text: "Spent so far against each", icon: "plan" },
   { href: "/parent/money/accounts", title: "Accounts", text: "Bank, cards and cash", icon: "card" },
   { href: "/parent/money/month", title: "Month's plan", text: "Where each month's money goes", icon: "calendar" },

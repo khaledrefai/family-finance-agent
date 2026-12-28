@@ -86,6 +86,31 @@ _KID_ASKED = ("Nice! So it counts, ask for it in the app: tap \"I want something
 _ASKING = re.compile(r"\b(can i|could i|may i|i want|i wanna|please|buy me)\b", re.I)
 
 
+# A parent asking how the month is going. With the AI off, the Planner answers from the core's budget figures, and the
+# app shows the month by money bucket under the words.
+_MONTH_ASK = re.compile(r"\b(how are we doing|how('s| is) (the|this) month( going)?|over budget|our budgets?)\b", re.I)
+
+
+def is_month_question(state: ChatState) -> bool:
+    return state.get("role") == "PARENT" and bool(_MONTH_ASK.search(state.get("message", "")))
+
+
+def month_answer(core) -> str:
+    """This month's budgets in a few words, every figure as the core wrote it (no arithmetic here)."""
+    b = core.budgets()
+    lines = [f"{b.monthLabel}, {b.daysLeft} days left: {b.spent.text} spent of {b.limit.text} in budgets."]
+    over = [line for line in b.lines if line.state == "OVER"]
+    heading = [line for line in b.lines if line.state == "HEADING_OVER"]
+    for line in over:
+        lines.append(f"{line.label} is over: {line.spent.text} of {line.limit.text}.")
+    for line in heading:
+        lines.append(f"{line.label} is heading over at this pace.")
+    if not over and not heading:
+        lines.append("Every budget still has room.")
+    lines.append("Here is the month by money bucket.")
+    return " ".join(lines)
+
+
 def is_spend_log(state: ChatState) -> bool:
     text = state.get("message", "")
     return (state.get("role") == "CHILD" and looks_like_spend(text) and not _ASKING.search(text)
@@ -105,6 +130,8 @@ def route_message(state: ChatState) -> ChatState:
         return {"agent": Agent.BOOKKEEPER}
     if state.get("role") == "PARENT" and rules.is_rule_text(text):
         return {"agent": Agent.GATEKEEPER}
+    if is_month_question(state):
+        return {"agent": Agent.PLANNER}
     if is_parent_payment(state):
         return {"agent": Agent.BOOKKEEPER}
     if gatekeeper.amount_in(text) and _ASKING.search(text) or "afford" in text:
@@ -163,6 +190,8 @@ def planner_node(state: ChatState, config: RunnableConfig) -> ChatState:
     ctx = config.get("configurable", {})
     core, me = ctx.get("core"), ctx.get("me")
     message = state.get("message", "")
+    if core is not None and me is not None and is_month_question({"message": message, "role": me.role.value}):
+        return {"reply": month_answer(core)}
     if core is not None and me is not None and meals.is_meals_question(message):
         return {"reply": meals.handle(core, me, message, ctx.get("llm"))}
     if core is not None and me is not None and outings.is_outings_question(message):

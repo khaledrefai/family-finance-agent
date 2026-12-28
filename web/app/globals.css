@@ -1041,3 +1041,32 @@ main.with-tabs.with-fab { padding-bottom: 170px; }
 .pvs-note td { text-align: left; font-size: 12px; padding: 0 4px 6px 20px; white-space: normal; }
 .pvs tfoot th, .pvs tfoot td { font-weight: 700; border-top: 2px solid var(--rule); padding-top: 8px; }
 .pvs .link { min-height: 32px; font-weight: 400; }
+
+/* Parents' Chat home (/parent): a short dark strip with the big picture, "Waiting for you" cards, then the chat.
+   The message row stays in reach above the tab bar while the conversation grows. */
+.money-tiles a:first-child { grid-column: 1 / -1; min-height: 72px; }
+.hero.compact { padding: 14px 16px; display: grid; gap: 8px; }
+.hero.compact .big-picture { margin: 0; border-top: 0; }
+.waiting { display: grid; gap: 10px; }
+.chat form.has-lead { grid-template-columns: auto 1fr auto; }
+.chat form.has-lead:has(> button.mic) { grid-template-columns: auto 1fr auto auto; }
+button.chat-plus { display: inline-flex; align-items: center; justify-content: center; min-width: 48px; padding-inline: 10px; border-radius: 999px; }
+.home-chat form {
+  position: sticky; bottom: calc(64px + env(safe-area-inset-bottom)); z-index: 5;
+  background: var(--chit); padding-block: 8px; margin-top: var(--space-2);
+}
+.chat-card {
+  display: grid; gap: 6px; padding: 12px; border-radius: var(--radius-card); background: var(--chit);
+  border: 1px solid var(--card-line); justify-self: stretch;
+}
+.chat-card .pvs { font-size: 13px; }
+.chat-card-over {
+  display: flex; justify-content: space-between; gap: 8px; margin: 0; padding: 8px 10px; border-radius: var(--radius-chit);
+  background: var(--declined-wash); color: var(--declined); font-size: 13px; font-weight: 600;
+}
+/* On the Chat home the ideas sit in one row that scrolls sideways, so the message box stays close */
+.home-chat .chips { display: flex; flex-wrap: nowrap; overflow-x: auto; gap: 8px; padding-bottom: 4px; scrollbar-width: none; }
+.home-chat .chips button.chip { flex: none; white-space: nowrap; }
+.home-chat form input { min-width: 0; }
+.home-chat form { gap: 8px; }
+.home-chat form button[type="submit"] { padding-inline: 14px; }

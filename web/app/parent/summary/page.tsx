@@ -30,7 +30,7 @@ function Summary() {
   if (failed) {
     return (
       <div className="stack">
-        <Back href="/parent" label="Today" />
+        <Back href="/parent" label="Chat" />
         <p className="error" role="alert">The family summary didn&apos;t load. Try again in a moment.</p>
       </div>
     );
@@ -44,7 +44,7 @@ function Summary() {
 
   return (
     <div className="stack">
-      <Back href="/parent" label="Today" />
+      <Back href="/parent" label="Chat" />
       <Masthead title={`${page.monthLabel} for ${family}`} sub={page.running ? `${page.periodLabel} · the month so far` : `${page.periodLabel} · the whole month`} />
 
       <div className="seg" role="group" aria-label="Month">
