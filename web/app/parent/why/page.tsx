@@ -38,7 +38,7 @@ function Why() {
   if (!r) {
     return (
       <div className="stack">
-        <Back href="/parent" label="Today" />
+        <Back href="/parent" label="Chat" />
         <p className="empty">This request is no longer here. It may have been decided already.</p>
       </div>
     );
@@ -100,7 +100,7 @@ function Why() {
 
   return (
     <div className="stack">
-      <Back href="/parent" label="Today" />
+      <Back href="/parent" label="Chat" />
       {error && <p className="error" role="alert">{error}</p>}
       <Chit request={r} from={`${name} asks`} stamp={r.status !== "PENDING"}>
         {paying}

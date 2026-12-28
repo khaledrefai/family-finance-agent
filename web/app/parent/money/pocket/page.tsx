@@ -142,7 +142,7 @@ export default function PocketMoneyPage() {
         It counts once: when it leaves your account. What {chosen?.name ?? "your child"} buys with it later is their own spending, so no family budget counts it again.
       </p>
       <p className="turn-agent" style={{ fontSize: 14 }}>
-        Faster: tell <Link href="/parent/ask">Chat</Link>, like &quot;gave {chosen?.name ?? "Layla"} 50 pocket money cash&quot;.
+        Faster: tell <Link href="/parent">Chat</Link>, like &quot;gave {chosen?.name ?? "Layla"} 50 pocket money cash&quot;.
       </p>
     </div>
   );

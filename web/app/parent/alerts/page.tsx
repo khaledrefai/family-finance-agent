@@ -27,7 +27,7 @@ export default function AlertsPage() {
   if (!me) return <Loading />;
   return (
     <div className="stack">
-      <Back href="/parent" label="Today" />
+      <Back href="/parent" label="Chat" />
       <Masthead title="Notifications" sub="Requests, answers, bills and budgets" />
       {bell === null && <span className="skeleton" aria-label="Loading…" role="status" />}
       {bell?.items.length === 0 && (

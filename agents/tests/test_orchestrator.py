@@ -48,3 +48,20 @@ def test_core_client_parses_typed_responses_and_sends_token():
     [req] = client.list_requests()
     assert req.amountMinor == 30000
     assert req.status is RequestStatus.PENDING
+
+
+def test_a_parent_asking_how_the_month_is_going_gets_the_budget_figures():
+    from types import SimpleNamespace as NS
+    from app.graph import month_answer
+
+    assert orchestrator.invoke({"message": "How are we doing this month?", "role": "PARENT"})["agent"] == Agent.PLANNER
+    assert orchestrator.invoke({"message": "How are we doing this month?", "role": "CHILD"})["agent"] != Agent.PLANNER
+    m = lambda t: NS(text=t)
+    core = NS(budgets=lambda: NS(monthLabel="December", daysLeft=3, spent=m("AED 2,552.50"), limit=m("AED 6,700"), lines=[
+        NS(label="Eating out", state="OVER", spent=m("AED 880"), limit=m("AED 700")),
+        NS(label="Groceries", state="OK", spent=m("AED 1,200"), limit=m("AED 3,000")),
+    ]))
+    words = month_answer(core)
+    assert "AED 2,552.50 spent of AED 6,700" in words
+    assert "Eating out is over: AED 880 of AED 700." in words
+    assert "Groceries" not in words
