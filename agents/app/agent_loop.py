@@ -31,7 +31,7 @@ tools + instructions; the member's name goes in the first message instead.
 import time
 from dataclasses import dataclass, field
 
-from . import bookkeeper, calculator, documents, gatekeeper, meals, outings, payments, planner, rules, shopper
+from . import bookkeeper, calculator, documents, gatekeeper, home_needs, meals, outings, payments, planner, rules, shopper
 from .cache import TtlCache, key_of
 from .core_client import CoreClient, CoreError, Me, Role, pay_pending_text, dues_text
 from .guard import OFF_TOPIC, SCOPE_RULE, check_reply, fence, off_topic_reply
@@ -123,6 +123,19 @@ _TOOLS: dict[str, tuple[str, dict, set[str], bool]] = {
         "best one like any request. Use when someone wants to buy something or asks where it is cheapest.",
         "the thing in the person's words, e.g. \"wireless headphones\" or \"Sony WH-CH720N\""),
         {"PARENT", "CHILD"}, False),
+    "home_needs": ("Shopper", _words_tool(
+        "home_needs",
+        "Shopper agent: the family's home needs list, things for the home they put off when money was short. With "
+        "the parent's words it lists them and says which fit before pay day (the money engine's check), adds one "
+        "(\"put off a new mattress for 900\"), or finds the best price for one they want to buy (\"buy the bed "
+        "sheets\"). It never buys: the parent taps Buy it for me on the Home needs screen, which places a demo "
+        "order (no real shop order, no real money).",
+        "the parent's own words"), {"PARENT"}, True),
+    "price_this_weeks_groceries": ("Shopper", _no_input_tool(
+        "price_this_weeks_groceries",
+        "Shopper agent: this week's grocery list (from the saved dinners) priced in UAE shops: the cheapest shop for "
+        "each item and what it costs in one place. It never buys: the parent taps Buy it for me on This week's "
+        "groceries, which places a demo order."), {"PARENT"}, False),
     "draft_family_rule": ("Gatekeeper", _words_tool(
         "draft_family_rule",
         "Gatekeeper agent: turns a parent's rule in plain words into a family rule DRAFT (blocked things, allergens, "
@@ -183,6 +196,10 @@ def _run_tool(name: str, words: str, core: CoreClient, run: CoreClient, me: Me,
         return gatekeeper.handle(core, me, words) or "There is no amount in that. Ask with a price, like 300."
     if name == "find_best_price":
         return shopper.handle(core, me, words, model)
+    if name == "home_needs":
+        return home_needs.handle(core, me, words)
+    if name == "price_this_weeks_groceries":
+        return home_needs.groceries(run)
     if name == "draft_family_rule":
         return rules.handle(core, me, words, model)
     if name == "plan_this_month":
@@ -258,6 +275,8 @@ Rules you must follow:
 - Anything about this family's money must come from a tool. Do not guess.
 - When the parent says they paid or bought something with a price, record it with record_payment (once per message,
   with their words). It is saved straight away; say what was recorded and that Undo takes it back.
+- You can't buy or order anything. For a home need or this week's groceries, find the price with a tool, then say
+  the parent taps Buy it for me in the app (a demo order: no real shop order, no real money).
 - Drafts (a rule, a bucket split, a plan) are not on until the parent confirms them in the app. Say so; never say
   something is done when it is a draft.
 - If a tool's answer already says it well, keep its words. If a rule was drafted, repeat its sentence exactly.

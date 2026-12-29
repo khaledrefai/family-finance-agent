@@ -4,15 +4,17 @@ import Link from "next/link";
 import { useEffect, useState } from "react";
 import { core, useAccounts } from "@/lib/live";
 import { sourceLine } from "@/lib/prices";
-import { groceries, GroceryPrices } from "@/lib/shopping";
+import { DemoOrder, groceries, GroceryPrices, orders } from "@/lib/shopping";
+import { DemoOrderCard } from "../../../demo-order";
 import { savedNote } from "@/lib/saved";
 import { PriceSearching } from "../../../price-results";
 import { AccountPicker, Back, Loading, Masthead, TRUST, UaeOnlyNote } from "../../../ui";
 import { useSession, useUaeFeatures } from "../../../use-session";
 
 // This week's groceries: the saved dinners' shopping list (plus anything typed in) priced in UAE shops, one search
-// per line. The core picks the cheapest shop for each line and says what the list costs in one place. The parent
-// pays on the shop's own site; "I bought the groceries" records the one payment under Groceries, with Undo.
+// per line. The core picks the cheapest shop for each line and says what the list costs in one place. "Buy it for me"
+// places a demo order (no real shop order, no real money) at the cheapest shops or at one shop, and records the
+// payment under Groceries, with Cancel. "Bought them yourself?" records what was paid elsewhere, with Undo.
 export default function GroceriesPage() {
   const uae = useUaeFeatures();
   if (!uae) return <div className="stack"><Back href="/parent/plan" label="Plan" /><UaeOnlyNote what="Grocery prices" why="They come from UAE shops, in dirhams." /></div>;
@@ -31,6 +33,9 @@ function GroceriesLive() {
   const [paid, setPaid] = useState({ amount: "", store: "" });
   const [busy, setBusy] = useState(false);
   const [recorded, setRecorded] = useState<{ id: string; text: string } | null>(null);
+  const [where, setWhere] = useState(""); // "" = the cheapest shop for each
+  const [confirming, setConfirming] = useState(false);
+  const [order, setOrder] = useState<DemoOrder | null>(null);
 
   useEffect(() => {
     if (live && !accounts.some((a) => a.id === paidFrom)) {
@@ -44,6 +49,8 @@ function GroceriesLive() {
     if (finding) return;
     setFinding(true);
     setRecorded(null);
+    setConfirming(false);
+    setWhere("");
     try {
       const p = await groceries.prices(list);
       setPrices(p);
@@ -77,6 +84,36 @@ function GroceriesLive() {
       setRecorded({ id: p.id, text: savedNote(`Recorded: ${p.amount.text}${paid.store ? ` at ${paid.store}` : ""}, paid from ${p.paidFrom}. It counts toward this month's groceries.`)
         + (p.warning ? ` ${p.warning}` : "") });
       setError(null);
+    } catch (err) {
+      setError((err as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function placeOrder() {
+    if (busy || !paidFrom) return;
+    setBusy(true);
+    try {
+      const o = await orders.groceries({ extras, store: where || undefined, paidFromAccountId: paidFrom });
+      setOrder(o);
+      setConfirming(false);
+      savedNote(`Demo order ${o.ref} placed: ${o.total.text} at ${o.store}.`);
+      setError(null);
+    } catch (err) {
+      setError((err as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function cancelOrder() {
+    if (!order || busy) return;
+    setBusy(true);
+    try {
+      const o = await orders.cancel(order.id);
+      setOrder(o);
+      savedNote(`Cancelled ${o.ref}: the groceries payment is gone.`);
     } catch (err) {
       setError((err as Error).message);
     } finally {
@@ -169,8 +206,43 @@ function GroceriesLive() {
             <span className="muted" style={{ fontSize: 13 }}>Check the pack size on the shop&apos;s page before you pay. Delivery isn&apos;t included.</span>
           </section>
 
+          {order && <DemoOrderCard order={order} onCancel={cancelOrder} busy={busy} />}
+
+          {p.found > 0 && (!order || order.status === "CANCELLED") && (
+            <section className="card" style={{ display: "grid", gap: 10 }}>
+              <span className="card-title">Buy it for me</span>
+              <span className="muted">The app places a demo order for what the shops have. Demo only: no real order goes to a shop and no money moves.</span>
+              <div className="stack" style={{ gap: 6 }} role="radiogroup" aria-label="Where to order">
+                <label className="option">
+                  <input type="radio" name="where" checked={where === ""} onChange={() => { setWhere(""); setConfirming(false); }} />
+                  <span>Cheapest shop for each <span className="muted">· {p.found} of {p.lines.length}</span></span>
+                </label>
+                {p.shops.map((s) => (
+                  <label key={s.store} className="option">
+                    <input type="radio" name="where" checked={where === s.store} onChange={() => { setWhere(s.store); setConfirming(false); }} />
+                    <span>All at {s.store} <span className="muted">· {s.lines} of {p.lines.length}, {s.total.text}</span></span>
+                  </label>
+                ))}
+              </div>
+              <AccountPicker label="Paying with" value={paidFrom} onChange={setPaidFrom} accounts={accounts} />
+              {!confirming
+                ? <button type="button" disabled={busy || !paidFrom} onClick={() => setConfirming(true)}>Buy it for me</button>
+                : (
+                  <div className="card confirm" role="dialog" aria-label="Place a demo order" style={{ display: "grid", gap: 8 }}>
+                    <b>Place a demo order?</b>
+                    <span>{where ? `Everything ${where} has, for ${p.shops.find((s) => s.store === where)?.total.text}` : `The ${p.found} items the shops have, at the cheapest shop for each`}, paid from {accounts.find((a) => a.id === paidFrom)?.label ?? "the account picked"}.</span>
+                    <span className="muted" style={{ fontSize: 13 }}>The payment is recorded under Groceries so the budget shows it. You can cancel it.</span>
+                    <div className="row" style={{ padding: 0, gap: 8, justifyContent: "flex-start" }}>
+                      <button type="button" disabled={busy} onClick={placeOrder}>{busy ? "Placing…" : "Place the demo order"}</button>
+                      <button type="button" className="quiet" disabled={busy} onClick={() => setConfirming(false)}>Not now</button>
+                    </div>
+                  </div>
+                )}
+            </section>
+          )}
+
           <form className="card" style={{ gap: 10 }} onSubmit={bought}>
-            <span className="card-title">I bought the groceries</span>
+            <span className="card-title">Bought them yourself?</span>
             <span className="muted">Pay on the shop&apos;s site or in store, then record what you paid. It counts toward this month&apos;s groceries.</span>
             <div className="row" style={{ padding: 0, gap: 8 }}>
               <input inputMode="decimal" aria-label="Amount paid" placeholder="Amount" value={paid.amount}
