@@ -78,10 +78,6 @@ export default function LoginPage() {
         {error && <p className="error" role="alert">{error}</p>}
       </form>
 
-      <p style={{ marginTop: 4 }}>
-        New here? <Link href="/signup" className="link">Start your family</Link>
-      </p>
-
       <h2>Try it as the demo family</h2>
       <p className="muted" style={{ marginTop: -6, marginBottom: 12 }}>Pick someone, then log in.</p>
       <div className="people">
