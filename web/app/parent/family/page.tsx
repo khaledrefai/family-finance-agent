@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useEffect, useState } from "react";
-import { aed, api, MemberView, plain, cur } from "@/lib/api";
+import { aed, api, ConnectedApp, connectApi, MemberView, plain, cur } from "@/lib/api";
 import { FamilyRule, rulesApi } from "@/lib/live";
 import { COUNTRIES } from "@/lib/place";
 import { FoodProfile, mealsApi } from "@/lib/meals";
@@ -208,7 +208,46 @@ export default function FamilyPage() {
           <button type="button" className="text" style={{ justifySelf: "start", paddingLeft: 0 }} onClick={logout}>Log out</button>
         </div>
       </section>
+
+      <ConnectedApps />
     </div>
+  );
+}
+
+// Claude or ChatGPT connected with a family login (the /connect page). A parent sees and can switch off every one
+// in the family, including a child's; the assistant's access stops at once.
+function ConnectedApps() {
+  const [apps, setApps] = useState<ConnectedApp[] | null>(null);
+  const [note, setNote] = useState<string | null>(null);
+  const load = () => connectApi.connections().then(setApps).catch(() => setApps([]));
+  useEffect(() => { load(); }, []);
+  if (apps === null) return null;
+  return (
+    <>
+      <h2>Claude and ChatGPT</h2>
+      <section className="card" aria-label="Claude and ChatGPT">
+        {apps.length === 0 ? (
+          <p className="muted" style={{ margin: 0 }}>
+            Nothing is connected. To use the app from Claude or ChatGPT, add <strong>{typeof window === "undefined" ? "" : window.location.origin}/family/mcp</strong> as
+            a connector there and log in when it asks. Children under 13 use this app instead.
+          </p>
+        ) : (
+          <div className="rows">
+            {apps.map((a) => (
+              <div key={a.id} className="row">
+                <span>{a.app} as {a.memberName}
+                  <span className="muted" style={{ display: "block" }}>Last used {new Date(a.lastUsedAt).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" })}</span>
+                </span>
+                <button type="button" className="quiet" onClick={() => connectApi.disconnect(a.id)
+                  .then(() => { setNote(`${a.app} is disconnected`); load(); })
+                  .catch((e) => setNote((e as Error).message))}>Disconnect</button>
+              </div>
+            ))}
+          </div>
+        )}
+        {note && <p className="muted" role="status">{note}</p>}
+      </section>
+    </>
   );
 }
 

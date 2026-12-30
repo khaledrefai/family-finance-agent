@@ -14,15 +14,23 @@ from .spend_story import nudge
 from .core_client import CoreError, WaysToSave
 from .ways_to_save import write as write_ways_to_save
 from . import agent_loop, guard, interview, meals, money_check, outings, planner, shopper, summary
-from . import mcp_demo
+from . import mcp_demo, mcp_family
 
-# The demo family for Claude and ChatGPT at /mcp (read-only; see app/mcp_demo.py)
-_mcp_app = mcp_demo.asgi_app()
+# Claude and ChatGPT: the demo family with no sign-in at /mcp (read-only; app/mcp_demo.py), and signed-in members
+# at /family/mcp (read and write with the member's own login; app/mcp_family.py)
+_mcp_demo_app = mcp_demo.asgi_app()
+_mcp_family_app = mcp_family.asgi_app()
+
+
+async def _mcp_app(scope, receive, send):
+    path = scope.get("path", "")
+    family = path.startswith(mcp_family.PATH) or path.startswith("/.well-known/oauth-protected-resource")
+    await (_mcp_family_app if family else _mcp_demo_app)(scope, receive, send)
 
 
 @asynccontextmanager
 async def _lifespan(_app: FastAPI):
-    async with mcp_demo.server.session_manager.run():
+    async with mcp_demo.server.session_manager.run(), mcp_family.server.session_manager.run():
         yield
 
 
@@ -263,5 +271,5 @@ def money_check_now(body: CheckIn | None = None, core: CoreClient = Depends(core
         raise HTTPException(status_code=e.status, detail=e.detail)
 
 
-# Last, so every route above wins: anything else (only /mcp) goes to the MCP server
+# Last, so every route above wins: anything else (/mcp, /family/mcp and its OAuth metadata) goes to the MCP servers
 app.mount("/", _mcp_app)

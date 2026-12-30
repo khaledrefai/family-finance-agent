@@ -47,6 +47,10 @@ public class SecurityConfig {
                         .dispatcherTypeMatchers(DispatcherType.ASYNC, DispatcherType.ERROR).permitAll()
                         .requestMatchers(HttpMethod.POST, "/api/auth/login", "/api/auth/signup", "/api/public/feedback").permitAll()
                         .requestMatchers("/actuator/health").permitAll()
+                        // Connecting Claude or ChatGPT: OAuth metadata, client registration, the token endpoint
+                        // and the connect page's "who is asking" (ae.familyfinance.core.oauth)
+                        .requestMatchers(HttpMethod.GET, "/.well-known/**", "/api/oauth/client", "/api/oauth/metadata").permitAll()
+                        .requestMatchers(HttpMethod.POST, "/api/oauth/register", "/api/oauth/token").permitAll()
                         .anyRequest().authenticated())
                 .oauth2ResourceServer(rs -> rs.bearerTokenResolver(bearerTokenResolver())
                         .jwt(jwt -> jwt.jwtAuthenticationConverter(jwtAuthenticationConverter())));
@@ -59,9 +63,13 @@ public class SecurityConfig {
      */
     BearerTokenResolver bearerTokenResolver() {
         DefaultBearerTokenResolver standard = new DefaultBearerTokenResolver();
-        return request -> "/api/auth/login".equals(request.getRequestURI()) || "/api/auth/signup".equals(request.getRequestURI())
-                || "/api/public/feedback".equals(request.getRequestURI()) ? null : standard.resolve(request);
+        return request -> PUBLIC_POSTS.contains(request.getRequestURI())
+                || request.getRequestURI().startsWith("/.well-known/")
+                || "/api/oauth/client".equals(request.getRequestURI()) ? null : standard.resolve(request);
     }
+
+    private static final java.util.Set<String> PUBLIC_POSTS = java.util.Set.of("/api/auth/login", "/api/auth/signup",
+            "/api/public/feedback", "/api/oauth/register", "/api/oauth/token", "/api/oauth/metadata");
 
     /** Turns the "role" claim (PARENT / CHILD) into ROLE_PARENT / ROLE_CHILD for hasRole(...) checks. */
     @Bean

@@ -32,6 +32,16 @@ class Settings(BaseSettings):
     mcp_demo_password: str = "demo1234"
     mcp_demo_per_minute: int = 120
 
+    # Claude and ChatGPT for signed-in members at /family/mcp (app/mcp_family.py); the core is the OAuth server.
+    # public_url: the address they reach the app on (the OAuth issuer; must match the core's APP_OAUTH_PUBLIC_URL).
+    mcp_family: str = "on"
+    mcp_family_per_minute: int = 300
+    public_url: str = "https://www.family-finance-coach.com"
+
+    @property
+    def mcp_family_on(self) -> bool:
+        return self.mcp_family.strip().lower() not in ("off", "false", "0", "no")
+
     @property
     def mcp_demo_on(self) -> bool:
         return self.mcp_demo.strip().lower() not in ("off", "false", "0", "no")

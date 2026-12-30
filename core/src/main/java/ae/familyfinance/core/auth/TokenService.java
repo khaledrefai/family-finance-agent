@@ -8,7 +8,9 @@ import org.springframework.security.oauth2.jwt.JwtEncoder;
 import org.springframework.security.oauth2.jwt.JwtEncoderParameters;
 import org.springframework.stereotype.Service;
 
+import java.time.Duration;
 import java.time.Instant;
+import java.util.Map;
 
 @Service
 public class TokenService {
@@ -24,16 +26,24 @@ public class TokenService {
         this.props = props;
     }
 
+    /** A connected assistant's token: the "gid" claim names its connection, so Disconnect stops it at once. */
+    public static final String CLAIM_GRANT = "gid";
+
     public String issue(Member member) {
+        return issue(member, props.ttl(), Map.of());
+    }
+
+    public String issue(Member member, Duration ttl, Map<String, String> extra) {
         Instant now = Instant.now();
-        JwtClaimsSet claims = JwtClaimsSet.builder()
+        JwtClaimsSet.Builder builder = JwtClaimsSet.builder()
                 .issuer(props.issuer())
                 .issuedAt(now)
-                .expiresAt(now.plus(props.ttl()))
+                .expiresAt(now.plus(ttl))
                 .subject(member.getId().toString())
                 .claim(CLAIM_FAMILY, member.getFamilyId().toString())
-                .claim(CLAIM_ROLE, member.getRole().name())
-                .build();
+                .claim(CLAIM_ROLE, member.getRole().name());
+        extra.forEach(builder::claim);
+        JwtClaimsSet claims = builder.build();
         JwsHeader header = JwsHeader.with(MacAlgorithm.HS256).build();
         return encoder.encode(JwtEncoderParameters.from(header, claims)).getTokenValue();
     }
