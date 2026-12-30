@@ -54,7 +54,7 @@ public class SetupController {
     private final boolean signupEnabled;
 
     public SetupController(SetupService setup, InterviewService interview, MemberRepository members, TokenService tokens,
-                           @Value("${app.signup-enabled:true}") boolean signupEnabled) {
+                           @Value("${app.signup-enabled:false}") boolean signupEnabled) {
         this.setup = setup;
         this.interview = interview;
         this.members = members;
@@ -93,7 +93,7 @@ public class SetupController {
     @ResponseStatus(HttpStatus.CREATED)
     public LoginResponse signup(@Valid @RequestBody SignupBody b) {
         if (!signupEnabled) {
-            throw new ApiException(HttpStatus.FORBIDDEN, "New families can't sign up here yet");
+            throw new ApiException(HttpStatus.FORBIDDEN, "This is a demo. New families can't sign up, so log in as the demo family.");
         }
         UUID id = setup.signUp(new NewFamily(b.familyName(), b.displayName(), b.username(), b.password(), b.email(),
                 b.country(), b.currency()));

@@ -162,7 +162,7 @@ export default function LandingPage() {
               </p>
               <div className="lp-cta">
                 <a href="#demo" className="btn">Try the demo family</a>
-                <Link href="/signup" className="btn quiet">Start your family</Link>
+                <Link href="/login" className="btn quiet">Log in</Link>
               </div>
               <p className="lp-small">A prototype with demo money. No bank connection and no real payments.</p>
             </div>

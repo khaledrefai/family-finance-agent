@@ -111,7 +111,7 @@ export default function PlacePage() {
       )}
 
       {place?.demo ? (
-        <p className="card">The demo family stays in the UAE with dirhams. Start your own family to try another country or currency.</p>
+        <p className="card">The demo family stays in the UAE with dirhams.</p>
       ) : place && (
         <form className="panel" onSubmit={save}>
           <label>

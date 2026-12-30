@@ -89,9 +89,6 @@ export interface CommitmentView {
 const post = <T>(path: string, body: unknown) => call<T>(path, { method: "POST", body: JSON.stringify(body) });
 
 export const setupApi = {
-  signup: (b: { familyName: string; displayName: string; username: string; password: string; email?: string;
-    country?: string; currency?: string }) =>
-    post<{ accessToken: string; role: Role }>("/api/auth/signup", b),
   status: () => call<SetupStatus>("/api/setup"),
   addMember: (b: {
     role: Role; displayName: string; age?: number; username: string; password: string; email?: string;
