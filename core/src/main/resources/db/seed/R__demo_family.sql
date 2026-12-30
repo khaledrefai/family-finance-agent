@@ -22,6 +22,10 @@ DROP TABLE IF EXISTS keep_email;
 CREATE TEMP TABLE keep_push AS
 SELECT p.* FROM push_subscription p JOIN member m ON m.id = p.member_id
  WHERE m.family_id = '00000000-0000-0000-0000-00000000f001';
+-- Claude/ChatGPT connections made with demo logins survive a reseed too, so a judge's connector keeps working
+DROP TABLE IF EXISTS keep_oauth;
+CREATE TEMP TABLE keep_oauth AS
+SELECT g.* FROM oauth_grant g WHERE g.family_id = '00000000-0000-0000-0000-00000000f001';
 CREATE TEMP TABLE keep_email AS
 SELECT id, email FROM member WHERE family_id = '00000000-0000-0000-0000-00000000f001' AND role = 'PARENT';
 
@@ -63,6 +67,8 @@ INSERT INTO member (id, family_id, display_name, role, age_band, username, passw
 
 UPDATE member m SET email = k.email FROM keep_email k WHERE m.id = k.id AND k.email IS NOT NULL;
 INSERT INTO push_subscription SELECT * FROM keep_push ON CONFLICT DO NOTHING;
+INSERT INTO oauth_grant SELECT * FROM keep_oauth ON CONFLICT DO NOTHING;
+DROP TABLE keep_oauth;
 DROP TABLE keep_push;
 DROP TABLE keep_email;
 

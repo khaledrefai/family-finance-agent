@@ -50,6 +50,10 @@ app:
   signup-enabled: ${APP_SIGNUP_ENABLED:false}
   # Where the app is opened, for the link in alert emails, e.g. https://family.example.com (optional)
   public-url: ${APP_PUBLIC_URL:}
+  # Connecting Claude or ChatGPT (OAuth): the address they reach the app on. www, because the bare domain's DNS
+  # has had a second, wrong address. Local testing: http://localhost:3000
+  oauth:
+    public-url: ${APP_OAUTH_PUBLIC_URL:https://www.family-finance-coach.com}
   mail:
     from: ${MAIL_FROM:}
   # Who can see the feedback and interview results (/parent/feedback/results): login usernames, comma-separated.

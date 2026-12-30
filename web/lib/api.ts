@@ -272,3 +272,23 @@ export function plain(minor: number) {
   const text = (Math.abs(minor) / 100).toLocaleString("en-US", { maximumFractionDigits: 0 });
   return `${minor < 0 ? "−" : ""}${text}`;
 }
+
+// Claude and ChatGPT: the /connect page (OAuth sign-in, the core is the server) and the family's connected apps
+export interface ConnectedApp {
+  id: string;
+  app: string; // the assistant's own name, as it registered ("Claude", "ChatGPT")
+  memberId: string;
+  memberName: string;
+  connectedAt: string;
+  lastUsedAt: string;
+}
+
+export const connectApi = {
+  client: (clientId: string, redirectUri: string) =>
+    call<{ clientId: string; clientName: string }>(
+      `/api/oauth/client?client_id=${encodeURIComponent(clientId)}&redirect_uri=${encodeURIComponent(redirectUri)}`),
+  approve: (body: { clientId: string; redirectUri: string; codeChallenge: string; codeChallengeMethod: string; state: string | null }) =>
+    call<{ redirect: string }>("/api/oauth/authorize", { method: "POST", body: JSON.stringify(body) }),
+  connections: () => call<ConnectedApp[]>("/api/oauth/connections"),
+  disconnect: (id: string) => call<void>(`/api/oauth/connections/${id}`, { method: "DELETE" }),
+};

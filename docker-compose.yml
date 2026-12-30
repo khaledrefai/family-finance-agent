@@ -39,6 +39,8 @@ services:
       PUSH_CONTACT: ${PUSH_CONTACT:-}
       # Login usernames that can see the feedback results, comma-separated (empty = nobody)
       FEEDBACK_ADMINS: ${FEEDBACK_ADMINS:-}
+      # Claude and ChatGPT sign-in (OAuth): the public address of the app, the same as the agents' AGENTS_PUBLIC_URL
+      APP_OAUTH_PUBLIC_URL: ${OAUTH_PUBLIC_URL:-https://www.family-finance-coach.com}
       # The weekly money check: every Sunday 8:00 UAE time the core wakes the Planner agent for each family
       APP_AGENTS_URL: http://agents:8000
     depends_on:
@@ -60,6 +62,9 @@ services:
       ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
       # The demo family for Claude and ChatGPT at https://<domain>/mcp (read-only, demo family only): on or off
       AGENTS_MCP_DEMO: ${AGENTS_MCP_DEMO:-on}
+      # Claude and ChatGPT for signed-in members at https://<domain>/family/mcp (read and write): on or off
+      AGENTS_MCP_FAMILY: ${AGENTS_MCP_FAMILY:-on}
+      AGENTS_PUBLIC_URL: ${OAUTH_PUBLIC_URL:-https://www.family-finance-coach.com}
     depends_on:
       - core
 

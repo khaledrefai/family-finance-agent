@@ -91,14 +91,14 @@ class RateLimit:
             return True
 
 
-def tidy(value: Any) -> Any:
-    """Money objects become their text ("AED 2,552.50"); drawing-only fields and ids go."""
+def tidy(value: Any, drop: frozenset[str] | set[str] = _DROP) -> Any:
+    """Money objects become their text ("AED 2,552.50"); drawing-only fields (and here ids) go."""
     if isinstance(value, dict):
         if set(value) >= {"minor", "currency", "text"}:
             return value["text"]
-        return {k: tidy(v) for k, v in value.items() if k not in _DROP and v is not None}
+        return {k: tidy(v, drop) for k, v in value.items() if k not in drop and v is not None}
     if isinstance(value, list):
-        return [tidy(v) for v in value]
+        return [tidy(v, drop) for v in value]
     return value
 
 
