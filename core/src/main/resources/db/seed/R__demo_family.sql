@@ -195,6 +195,37 @@ INSERT INTO ledger_transaction (family_id, member_id, occurred_on, description, 
  ('00000000-0000-0000-0000-00000000f001', '00000000-0000-0000-0000-0000000000a2', current_date - 3, 'Fuel',             'ENOC',             'TRANSPORT',  'DEBIT', 18000, encode(digest('seed-2', 'sha256'), 'hex'), 'SEED', '00000000-0000-0000-0000-0000000000e3'),
  ('00000000-0000-0000-0000-00000000f001', '00000000-0000-0000-0000-0000000000a1', current_date - 2, 'Dinner out',       'Local restaurant', 'EATING_OUT', 'DEBIT', 23500, encode(digest('seed-3', 'sha256'), 'hex'), 'SEED', '00000000-0000-0000-0000-0000000000e3');
 
+-- This month so far, following the day: the family's usual payments on their usual days of the month, up to today,
+-- so the budgets look lived in from the 2nd of the month (nothing is dated today). The last 6 days are left to the Visa payments above (they
+-- are on the demo statement), except early in the month. All paid from ENBD current by debit card.
+-- The ENBD balance was typed after them (they are already in it), so the free money until pay day, the accounts and
+-- the family wealth are the same on every day of the month. Each budget stays under its limit even on the 31st.
+DROP TABLE IF EXISTS month_habits;
+CREATE TEMP TABLE month_habits AS
+SELECT v.*, d,
+       d < current_date AND (d < current_date - 6 OR extract(day FROM current_date) <= 6) AS paid
+FROM (VALUES
+ ( 1, '00000000-0000-0000-0000-0000000000a1'::uuid, 'Weekly groceries',         'Carrefour',        'GROCERIES',  64000),
+ ( 2, '00000000-0000-0000-0000-0000000000a2'::uuid, 'Bread, milk and eggs',     'Spinneys',         'GROCERIES',   9500),
+ ( 3, '00000000-0000-0000-0000-0000000000a1'::uuid, 'Shawarma takeaway',        'Shawarma place',   'EATING_OUT',  9000),
+ ( 4, '00000000-0000-0000-0000-0000000000a2'::uuid, 'Fuel',                     'ENOC',             'TRANSPORT',  18500),
+ ( 6, '00000000-0000-0000-0000-0000000000a1'::uuid, 'Family lunch',             'Al Mallah',        'EATING_OUT', 23500),
+ (12, '00000000-0000-0000-0000-0000000000a2'::uuid, 'Milk, bread and fruit',    'Spinneys',         'GROCERIES',  18000),
+ (13, '00000000-0000-0000-0000-0000000000a2'::uuid, 'Pizza night',              'Pizza delivery',   'EATING_OUT', 18000),
+ (16, '00000000-0000-0000-0000-0000000000a1'::uuid, 'Weekly groceries',         'Carrefour',        'GROCERIES',  61000),
+ (20, '00000000-0000-0000-0000-0000000000a1'::uuid, 'Dinner with grandparents', 'Local restaurant', 'EATING_OUT', 42000),
+ (23, '00000000-0000-0000-0000-0000000000a2'::uuid, 'Fuel',                     'ENOC',             'TRANSPORT',  19000)
+) AS v(day, member, descr, merchant, cat, amt)
+CROSS JOIN LATERAL (SELECT date_trunc('month', current_date)::date + v.day - 1 AS d) x;
+
+INSERT INTO ledger_transaction (family_id, member_id, occurred_on, description, merchant, category, direction, amount_minor,
+                                duplicate_hash, source, paid_from_account_id)
+SELECT '00000000-0000-0000-0000-00000000f001', member, d, descr, merchant, cat, 'DEBIT', amt,
+       encode(digest('seed-month-' || day || '-' || descr, 'sha256'), 'hex'), 'SEED', '00000000-0000-0000-0000-0000000000e1'
+FROM month_habits WHERE paid;
+
+DROP TABLE month_habits;
+
 -- Two earlier months of a streaming subscription on the Visa, read from earlier statements. Nobody put it on the
 -- commitments list. Uploading this month's Visa statement adds the third, and the Bookkeeper finds it.
 INSERT INTO ledger_transaction (family_id, member_id, occurred_on, description, merchant, category, direction, amount_minor,
