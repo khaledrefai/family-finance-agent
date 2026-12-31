@@ -345,4 +345,165 @@ INSERT INTO home_need (family_id, name, estimate_minor, planned_for, position, a
  ('00000000-0000-0000-0000-00000000f001', 'Bed sheets for the kids'' rooms', 18000, (date_trunc('month', current_date) - interval '1 month')::date, 2, '00000000-0000-0000-0000-0000000000a1'),
  ('00000000-0000-0000-0000-00000000f001', 'Water filter cartridges',        12000, (date_trunc('month', current_date) - interval '1 month')::date, 3, '00000000-0000-0000-0000-0000000000a2');
 
+
+-- ---------------------------------------------------------------- a lived-in history (for the demo video)
+-- Months of the family using the app before today, so every screen has something to show: budgets with a
+-- "usual", last month's summary and statement full, bills marked paid, pay days said "it's in", the monthly move to
+-- savings, charity in the Giving bucket, pocket money given from Cash at home, past requests, finished lessons and a
+-- confirmed bucket split. All of it happened before the balances were typed in (created now, dated earlier), so
+-- today's balances, the free money (AED 258), Entertainment (127% -> 130%) and Layla's headphones (jar AED 120 +
+-- wallet AED 169) are unchanged. Nothing new is dated this calendar month except the bill payments, pay days and
+-- moves below whose usual date falls in it; none of them is spending.
+
+-- Everyday family payments in each of the last 6 months (day = day of that month): the 3 months below, and the same
+-- habits 3 months earlier with slightly lower amounts, so every month's "usual" has 3 full months behind it. Under
+-- every budget on average, so the only "Ways to save" tip stays the Outings one the demo script uses.
+INSERT INTO ledger_transaction (family_id, member_id, occurred_on, description, merchant, category, direction, amount_minor,
+                                duplicate_hash, source, paid_from_account_id)
+SELECT '00000000-0000-0000-0000-00000000f001', v.member,
+       (date_trunc('month', current_date) - make_interval(months => v.months_ago + s.shift))::date + v.day - 1,
+       v.descr, v.merchant, v.cat, 'DEBIT',
+       CASE WHEN s.shift = 0 OR v.cat = 'CHARITY' THEN v.amt ELSE round(v.amt * 0.95 / 500) * 500 END,
+       encode(digest('seed-life-' || (v.months_ago + s.shift) || '-' || v.day || '-' || v.descr, 'sha256'), 'hex'), 'SEED', v.account
+FROM (VALUES
+ -- last month
+ (1,  2, '00000000-0000-0000-0000-0000000000a1'::uuid, 'Weekly groceries',          'Carrefour',            'GROCERIES',  64000, '00000000-0000-0000-0000-0000000000e4'::uuid),
+ (1,  9, '00000000-0000-0000-0000-0000000000a1'::uuid, 'Weekly groceries',          'Lulu Hypermarket',     'GROCERIES',  58500, '00000000-0000-0000-0000-0000000000e4'::uuid),
+ (1, 12, '00000000-0000-0000-0000-0000000000a2'::uuid, 'Milk, bread and fruit',     'Spinneys',             'GROCERIES',  18000, '00000000-0000-0000-0000-0000000000e1'::uuid),
+ (1, 16, '00000000-0000-0000-0000-0000000000a1'::uuid, 'Weekly groceries',          'Carrefour',            'GROCERIES',  61000, '00000000-0000-0000-0000-0000000000e4'::uuid),
+ (1, 23, '00000000-0000-0000-0000-0000000000a1'::uuid, 'Weekly groceries',          'Lulu Hypermarket',     'GROCERIES',  55000, '00000000-0000-0000-0000-0000000000e4'::uuid),
+ (1, 27, '00000000-0000-0000-0000-0000000000a2'::uuid, 'Bakery and vegetables',     'Local market',         'GROCERIES',   8500, '00000000-0000-0000-0000-0000000000e5'::uuid),
+ (1,  5, '00000000-0000-0000-0000-0000000000a2'::uuid, 'Fuel',                      'ENOC',                 'TRANSPORT',  18500, '00000000-0000-0000-0000-0000000000e3'::uuid),
+ (1, 14, '00000000-0000-0000-0000-0000000000a2'::uuid, 'Fuel',                      'ADNOC',                'TRANSPORT',  17500, '00000000-0000-0000-0000-0000000000e3'::uuid),
+ (1, 15, '00000000-0000-0000-0000-0000000000a2'::uuid, 'Salik top-up',              'Salik',                'TRANSPORT',  10000, '00000000-0000-0000-0000-0000000000e1'::uuid),
+ (1, 24, '00000000-0000-0000-0000-0000000000a2'::uuid, 'Fuel',                      'ENOC',                 'TRANSPORT',  19000, '00000000-0000-0000-0000-0000000000e3'::uuid),
+ (1,  6, '00000000-0000-0000-0000-0000000000a1'::uuid, 'Family lunch',              'Al Mallah',            'EATING_OUT', 23500, '00000000-0000-0000-0000-0000000000e4'::uuid),
+ (1, 13, '00000000-0000-0000-0000-0000000000a2'::uuid, 'Pizza night',               'Pizza delivery',       'EATING_OUT', 18000, '00000000-0000-0000-0000-0000000000e3'::uuid),
+ (1, 20, '00000000-0000-0000-0000-0000000000a1'::uuid, 'Dinner with grandparents',  'Local restaurant',     'EATING_OUT', 42000, '00000000-0000-0000-0000-0000000000e3'::uuid),
+ (1, 26, '00000000-0000-0000-0000-0000000000a2'::uuid, 'Breakfast out',             'Cafe',                 'EATING_OUT', 31000, '00000000-0000-0000-0000-0000000000e4'::uuid),
+ (1, 10, '00000000-0000-0000-0000-0000000000a1'::uuid, 'Cough syrup and vitamins',  'Pharmacy',             'HEALTH',      8500, '00000000-0000-0000-0000-0000000000e4'::uuid),
+ (1, 18, '00000000-0000-0000-0000-0000000000a2'::uuid, 'Light bulbs and batteries', 'Hardware shop',        'HOME',        6500, '00000000-0000-0000-0000-0000000000e5'::uuid),
+ (1, 21, '00000000-0000-0000-0000-0000000000a1'::uuid, 'Winter jacket for Adam',    'Kids'' clothes shop',  'SHOPPING',   18000, '00000000-0000-0000-0000-0000000000e4'::uuid),
+ (1,  3, '00000000-0000-0000-0000-0000000000a2'::uuid, 'Monthly sadaqa',            'Emirates Red Crescent','CHARITY',    20000, '00000000-0000-0000-0000-0000000000e1'::uuid),
+ -- two months ago
+ (2,  3, '00000000-0000-0000-0000-0000000000a1'::uuid, 'Weekly groceries',          'Carrefour',            'GROCERIES',  65500, '00000000-0000-0000-0000-0000000000e4'::uuid),
+ (2, 10, '00000000-0000-0000-0000-0000000000a1'::uuid, 'Weekly groceries',          'Lulu Hypermarket',     'GROCERIES',  57000, '00000000-0000-0000-0000-0000000000e4'::uuid),
+ (2, 17, '00000000-0000-0000-0000-0000000000a1'::uuid, 'Weekly groceries',          'Carrefour',            'GROCERIES',  60000, '00000000-0000-0000-0000-0000000000e4'::uuid),
+ (2, 24, '00000000-0000-0000-0000-0000000000a1'::uuid, 'Weekly groceries',          'Lulu Hypermarket',     'GROCERIES',  61500, '00000000-0000-0000-0000-0000000000e4'::uuid),
+ (2, 26, '00000000-0000-0000-0000-0000000000a2'::uuid, 'Fruit and vegetables',      'Local market',         'GROCERIES',  12000, '00000000-0000-0000-0000-0000000000e5'::uuid),
+ (2,  4, '00000000-0000-0000-0000-0000000000a2'::uuid, 'Fuel',                      'ENOC',                 'TRANSPORT',  18000, '00000000-0000-0000-0000-0000000000e3'::uuid),
+ (2, 13, '00000000-0000-0000-0000-0000000000a2'::uuid, 'Fuel',                      'ENOC',                 'TRANSPORT',  18500, '00000000-0000-0000-0000-0000000000e3'::uuid),
+ (2, 19, '00000000-0000-0000-0000-0000000000a2'::uuid, 'Parking at the mall',       'Mall parking',         'TRANSPORT',   4000, '00000000-0000-0000-0000-0000000000e5'::uuid),
+ (2, 23, '00000000-0000-0000-0000-0000000000a2'::uuid, 'Fuel',                      'ADNOC',                'TRANSPORT',  17000, '00000000-0000-0000-0000-0000000000e3'::uuid),
+ (2,  7, '00000000-0000-0000-0000-0000000000a1'::uuid, 'Family lunch',              'Al Mallah',            'EATING_OUT', 27500, '00000000-0000-0000-0000-0000000000e4'::uuid),
+ (2, 14, '00000000-0000-0000-0000-0000000000a2'::uuid, 'Dinner out',                'Local restaurant',     'EATING_OUT', 39000, '00000000-0000-0000-0000-0000000000e3'::uuid),
+ (2, 21, '00000000-0000-0000-0000-0000000000a1'::uuid, 'Burgers after football',    'Burger place',         'EATING_OUT', 16000, '00000000-0000-0000-0000-0000000000e4'::uuid),
+ (2, 25, '00000000-0000-0000-0000-0000000000a2'::uuid, 'Pizza night',               'Pizza delivery',       'EATING_OUT', 24000, '00000000-0000-0000-0000-0000000000e3'::uuid),
+ (2, 11, '00000000-0000-0000-0000-0000000000a1'::uuid, 'Kitchen pans',              'Home store',           'HOME',       22000, '00000000-0000-0000-0000-0000000000e4'::uuid),
+ (2,  3, '00000000-0000-0000-0000-0000000000a2'::uuid, 'Monthly sadaqa',            'Emirates Red Crescent','CHARITY',    20000, '00000000-0000-0000-0000-0000000000e1'::uuid),
+ (2, 18, '00000000-0000-0000-0000-0000000000a1'::uuid, 'School charity drive',      'School',               'CHARITY',    10000, '00000000-0000-0000-0000-0000000000e5'::uuid),
+ -- three months ago
+ (3,  1, '00000000-0000-0000-0000-0000000000a1'::uuid, 'Weekly groceries',          'Carrefour',            'GROCERIES',  62000, '00000000-0000-0000-0000-0000000000e4'::uuid),
+ (3,  8, '00000000-0000-0000-0000-0000000000a1'::uuid, 'Weekly groceries',          'Lulu Hypermarket',     'GROCERIES',  59000, '00000000-0000-0000-0000-0000000000e4'::uuid),
+ (3, 11, '00000000-0000-0000-0000-0000000000a2'::uuid, 'Milk, bread and fruit',     'Spinneys',             'GROCERIES',  14000, '00000000-0000-0000-0000-0000000000e1'::uuid),
+ (3, 15, '00000000-0000-0000-0000-0000000000a1'::uuid, 'Weekly groceries',          'Carrefour',            'GROCERIES',  64500, '00000000-0000-0000-0000-0000000000e4'::uuid),
+ (3, 22, '00000000-0000-0000-0000-0000000000a1'::uuid, 'Weekly groceries',          'Lulu Hypermarket',     'GROCERIES',  56000, '00000000-0000-0000-0000-0000000000e4'::uuid),
+ (3, 27, '00000000-0000-0000-0000-0000000000a2'::uuid, 'Bakery and vegetables',     'Local market',         'GROCERIES',   9500, '00000000-0000-0000-0000-0000000000e5'::uuid),
+ (3,  6, '00000000-0000-0000-0000-0000000000a2'::uuid, 'Fuel',                      'ENOC',                 'TRANSPORT',  17500, '00000000-0000-0000-0000-0000000000e3'::uuid),
+ (3, 15, '00000000-0000-0000-0000-0000000000a2'::uuid, 'Fuel',                      'ENOC',                 'TRANSPORT',  18000, '00000000-0000-0000-0000-0000000000e3'::uuid),
+ (3, 16, '00000000-0000-0000-0000-0000000000a2'::uuid, 'Salik top-up',              'Salik',                'TRANSPORT',  10000, '00000000-0000-0000-0000-0000000000e1'::uuid),
+ (3, 25, '00000000-0000-0000-0000-0000000000a2'::uuid, 'Fuel',                      'ADNOC',                'TRANSPORT',  18500, '00000000-0000-0000-0000-0000000000e3'::uuid),
+ (3,  5, '00000000-0000-0000-0000-0000000000a1'::uuid, 'Family lunch',              'Al Mallah',            'EATING_OUT', 21000, '00000000-0000-0000-0000-0000000000e4'::uuid),
+ (3, 12, '00000000-0000-0000-0000-0000000000a2'::uuid, 'Dinner out',                'Local restaurant',     'EATING_OUT', 45500, '00000000-0000-0000-0000-0000000000e3'::uuid),
+ (3, 19, '00000000-0000-0000-0000-0000000000a1'::uuid, 'Breakfast out',             'Cafe',                 'EATING_OUT', 18500, '00000000-0000-0000-0000-0000000000e4'::uuid),
+ (3, 26, '00000000-0000-0000-0000-0000000000a2'::uuid, 'Pizza night',               'Pizza delivery',       'EATING_OUT', 33000, '00000000-0000-0000-0000-0000000000e3'::uuid),
+ (3,  9, '00000000-0000-0000-0000-0000000000a1'::uuid, 'School shoes, two pairs',   'Shoe shop',            'SHOPPING',   34000, '00000000-0000-0000-0000-0000000000e4'::uuid),
+ (3, 20, '00000000-0000-0000-0000-0000000000a1'::uuid, 'Dentist, the part insurance didn''t pay', 'Dental clinic', 'HEALTH', 15000, '00000000-0000-0000-0000-0000000000e1'::uuid),
+ (3,  3, '00000000-0000-0000-0000-0000000000a2'::uuid, 'Monthly sadaqa',            'Emirates Red Crescent','CHARITY',    20000, '00000000-0000-0000-0000-0000000000e1'::uuid)
+) AS v(months_ago, day, member, descr, merchant, cat, amt, account)
+CROSS JOIN (VALUES (0), (3)) AS s(shift);
+
+-- The monthly move to savings, the day after Omar's pay: ENBD current -> ADCB savings, AED 5,000 (the emergency
+-- buffer's monthly amount). A move between the family's own boxes, not spending.
+INSERT INTO ledger_transaction (family_id, member_id, occurred_on, description, merchant, category, direction, amount_minor,
+                                duplicate_hash, source, paid_from_account_id, transfer_to_account_id)
+SELECT '00000000-0000-0000-0000-00000000f001', '00000000-0000-0000-0000-0000000000a2',
+       (current_date + 21 - make_interval(months => k))::date, 'Moved to ADCB savings', NULL, 'TRANSFER', 'DEBIT', 500000,
+       encode(digest('seed-move-' || k, 'sha256'), 'hex'), 'SEED',
+       '00000000-0000-0000-0000-0000000000e1', '00000000-0000-0000-0000-0000000000e2'
+FROM generate_series(1, 6) AS k;
+
+-- Pay days a parent said "Yes, it's in": Omar's salary into ENBD, Sara's commission (the amounts above) into ADCB.
+INSERT INTO income_arrival (income_id, pay_on, confirmed_by, confirmed_at, account_id, amount_minor)
+SELECT '00000000-0000-0000-0000-0000000001a2', d, '00000000-0000-0000-0000-0000000000a2', d + time '09:30',
+       '00000000-0000-0000-0000-0000000000e1', 2800000
+FROM (SELECT (current_date + 20 - make_interval(months => k))::date AS d FROM generate_series(1, 6) AS k) x;
+INSERT INTO income_arrival (income_id, pay_on, confirmed_by, confirmed_at, account_id, amount_minor)
+SELECT income_id, received_on, '00000000-0000-0000-0000-0000000000a1', received_on + time '11:00',
+       '00000000-0000-0000-0000-0000000000e2', amount_minor
+FROM income_receipt WHERE income_id = '00000000-0000-0000-0000-0000000001a1';
+
+-- Monthly bills marked paid on their last six due dates, from the box each one is paid from. DEWA was different each
+-- month (it is an estimate, higher in summer).
+INSERT INTO commitment_paid (commitment_id, due_on, amount_minor, account_id, paid_on, confirmed_by, confirmed_at)
+SELECT c.id, x.d, CASE WHEN c.id = '00000000-0000-0000-0000-0000000002c4' THEN (ARRAY[86500, 93000, 112000, 128000, 141000, 136000])[x.k] ELSE c.amount_minor END,
+       c.paid_from_account_id, x.d, '00000000-0000-0000-0000-0000000000a2', x.d + time '19:00'
+FROM commitment c
+CROSS JOIN LATERAL (SELECT k, (c.next_due_on - make_interval(months => k))::date AS d FROM generate_series(1, 6) AS k) x
+WHERE c.family_id = '00000000-0000-0000-0000-00000000f001' AND c.frequency = 'MONTHLY';
+
+-- Pocket money before this month came from Cash at home, given by Sara: each past Sunday's wallet top-up is linked
+-- to her payment, as "Give pocket money" does. This month's top-ups stay as they were.
+WITH given AS (
+    SELECT e.id AS entry_id, gen_random_uuid() AS tx_id, (e.created_at AT TIME ZONE 'Asia/Dubai')::date AS d,
+           e.amount_minor, w.member_id, m.display_name
+    FROM demo_wallet_entry e JOIN demo_wallet w ON w.id = e.wallet_id JOIN member m ON m.id = w.member_id
+    WHERE w.family_id = '00000000-0000-0000-0000-00000000f001' AND e.kind = 'POCKET_MONEY'
+      AND (e.created_at AT TIME ZONE 'Asia/Dubai')::date < date_trunc('month', current_date)::date
+), paid AS (
+    INSERT INTO ledger_transaction (id, family_id, member_id, occurred_on, description, category, direction, amount_minor,
+                                    duplicate_hash, source, paid_from_account_id)
+    SELECT tx_id, '00000000-0000-0000-0000-00000000f001', '00000000-0000-0000-0000-0000000000a1', d,
+           'Pocket money for ' || display_name, 'POCKET_MONEY', 'DEBIT', amount_minor,
+           encode(digest('seed-pocket-' || entry_id, 'sha256'), 'hex'), 'SEED', '00000000-0000-0000-0000-0000000000e5'
+    FROM given
+    RETURNING id
+)
+UPDATE demo_wallet_entry e SET ledger_transaction_id = g.tx_id, description = 'Pocket money from Sara'
+FROM given g WHERE e.id = g.entry_id;
+
+-- Requests the parents already decided, so the kids' and parents' lists have a history: Layla's art set (yes, paid
+-- by a parent, nothing from her wallet), Adam's scooter (not now) and Adam's Robux card (blocked by the family rule).
+INSERT INTO spending_request (id, family_id, requester_id, kind, title, amount_minor, currency, category, status, agent_summary, created_at, decided_at) VALUES
+ ('00000000-0000-0000-0000-0000000004a1', '00000000-0000-0000-0000-00000000f001', '00000000-0000-0000-0000-0000000000c1', 'ASK_TO_BUY', 'Art set for school', 7500, 'AED', 'BOOKS_AND_STATIONERY', 'APPROVED',
+  'Over the AED 50 family limit, so a parent decides. No family rule blocks it.', now() - interval '24 days', now() - interval '24 days' + interval '3 hours'),
+ ('00000000-0000-0000-0000-0000000004a2', '00000000-0000-0000-0000-00000000f001', '00000000-0000-0000-0000-0000000000c2', 'ASK_TO_BUY', 'Electric scooter', 89900, 'AED', 'TOYS_AND_HOBBIES', 'REJECTED',
+  'Over the AED 50 family limit, so a parent decides. It is more than 3 months of Adam''s pocket money.', now() - interval '17 days', now() - interval '16 days'),
+ ('00000000-0000-0000-0000-0000000004a3', '00000000-0000-0000-0000-00000000f001', '00000000-0000-0000-0000-0000000000c2', 'ASK_TO_BUY', 'Robux gift card', 5000, 'AED', 'IN_GAME_PURCHASES', 'BLOCKED',
+  'Blocked by the family rule: No in-game purchases.', now() - interval '9 days', now() - interval '9 days');
+INSERT INTO approval (request_id, approver_id, decision, note, decided_at) VALUES
+ ('00000000-0000-0000-0000-0000000004a1', '00000000-0000-0000-0000-0000000000a1', 'APPROVED', 'Yes, it''s for school.', now() - interval '24 days' + interval '3 hours'),
+ ('00000000-0000-0000-0000-0000000004a2', '00000000-0000-0000-0000-0000000000a2', 'REJECTED', 'Not now. Let''s save for it together for your birthday.', now() - interval '16 days');
+
+-- Money lessons the kids already finished (Layla's stars above include "needs vs wants"); the rest are still to do.
+INSERT INTO lesson_done (family_id, member_id, lesson_key, done_at) VALUES
+ ('00000000-0000-0000-0000-00000000f001', '00000000-0000-0000-0000-0000000000c1', 'needs-wants', now() - interval '20 days'),
+ ('00000000-0000-0000-0000-00000000f001', '00000000-0000-0000-0000-0000000000c1', 'small-spends', now() - interval '6 days'),
+ ('00000000-0000-0000-0000-00000000f001', '00000000-0000-0000-0000-0000000000c2', 'save-first', now() - interval '8 days');
+INSERT INTO points_entry (family_id, member_id, points, reason) VALUES
+ ('00000000-0000-0000-0000-00000000f001', '00000000-0000-0000-0000-0000000000c1', 2, 'Money lesson: Small spends add up'),
+ ('00000000-0000-0000-0000-00000000f001', '00000000-0000-0000-0000-0000000000c2', 2, 'Money lesson: Save first, then spend');
+
+-- The money buckets Sara confirmed (the accountant's split for this family's income and bills).
+INSERT INTO bucket_plan (id, family_id, status, proposed_by, created_by, confirmed_by, created_at, confirmed_at) VALUES
+ ('00000000-0000-0000-0000-0000000005b1', '00000000-0000-0000-0000-00000000f001', 'ACTIVE', 'ENGINE',
+  '00000000-0000-0000-0000-0000000000a1', '00000000-0000-0000-0000-0000000000a1', now() - interval '60 days', now() - interval '60 days');
+INSERT INTO bucket_plan_line (plan_id, kind, share_bp, reason) VALUES
+ ('00000000-0000-0000-0000-0000000005b1', 'COMMITMENTS', 3986, 'Covers this month''s bills first'),
+ ('00000000-0000-0000-0000-0000000005b1', 'EVERYDAY',    2144, 'Covers the budgets'),
+ ('00000000-0000-0000-0000-0000000005b1', 'GOALS',       2420, 'Covers the goal saving, plus the money left after the rest, so the goals fill sooner'),
+ ('00000000-0000-0000-0000-0000000005b1', 'INVEST_ASIDE', 300, 'A small amount kept apart for the long term'),
+ ('00000000-0000-0000-0000-0000000005b1', 'FUN',         1000, 'Spare money to enjoy, on top of the budgets'),
+ ('00000000-0000-0000-0000-0000000005b1', 'GIVING',       150, 'Optional. Turn it off any time');
+
 RESET TIME ZONE;
