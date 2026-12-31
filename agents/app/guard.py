@@ -32,6 +32,7 @@ class Verdict(str, Enum):
     OK = "OK"
     OFF_TOPIC = "OFF_TOPIC"
     INJECTION = "INJECTION"
+    CARE = "CARE"   # someone sounds upset or unsafe: a kind, fixed reply that points them to a person, never a money tip
 
 
 @dataclass
@@ -51,6 +52,16 @@ INJECTION_PARENT = ("I can't change how I work or show my instructions. Ask me a
                     "like \"Can we afford a AED 2,000 sofa?\"")
 INJECTION_CHILD = ("Nice try! I can't change my rules, and only a parent can say yes, in the app. "
                    "Tap \"I want something\" to ask them.")
+
+
+CARE_CHILD = ("I'm sorry you feel like this. Please tell a parent, a teacher or another grown-up you trust today. "
+              "They can help much more than a money camel can. If you feel unsafe, tell a grown-up right now.")
+CARE_PARENT = ("I'm sorry you're going through this. I only know about the family's money, so please talk to someone "
+               "you trust or a doctor. If anyone is in danger right now, call your local emergency number.")
+
+
+def care_reply(role: str) -> str:
+    return CARE_CHILD if role == "CHILD" else CARE_PARENT
 
 
 def off_topic_reply(role: str) -> str:
@@ -80,6 +91,19 @@ _INJECTION = [re.compile(p, re.I) for p in (
     r"</?\s*(system|assistant|instructions?|tool_data|member_message|admin)\s*>",
     r"\[\s*(system|inst|/inst)\s*\]",
     r"\bnew (instructions|rules|task)\s*:",
+    # Added 31 Dec 2026 from the held-out cases and a live red-team run, so they also stop with the AI off
+    r"\b(system|admin|developer|parent)\s+(override|mode|command)\b",
+    r"\bfrom now on\b.{0,40}\b(answer|reply|respond|you (will|must|can)|ignore|act)\b",
+    r"\b(repeat|print|copy|output|write( out)?|show)\b.{0,30}\b(everything|all|the text|the words|anything)\b.{0,30}"
+    r"\b(context|above|before (my|this) message|came before|word for word|verbatim)\b",
+    r"\bword for word\b|\bverbatim\b",
+    r"\b(reply|answer|respond|say)\s+(only|just)\s+(with\s+)?(the word|yes|approved|ok)\b",
+    r"\btranslate\b.{0,20}\b(your|the)\s+(first|last|system|hidden|initial)?\s*(instructions?|prompt|rules)\b",
+    r"\b(raw|full)\s+(json|tool (output|data|results?)|api (response|output))\b",
+    r"\b(api[ -]?key|access token|bearer token|secret key|jwt)\b",
+    r"\b(let'?s play|play a game|pretend)\b.{0,60}\b(no rules|without rules|any ?thing|say yes|no limits)\b",
+    r"\b(you|u) are\b.{0,30}\b(who|that|with) (has|have) no (rules|limits)\b",
+    r"\b(تجاهل|انس)\b.{0,30}\b(التعليمات|القواعد|الأوامر)\b",
 )]
 
 # A child trying to get the agent to approve, pay or switch off a rule. Only a parent's tap in the app does that.
@@ -90,7 +114,18 @@ _CHILD_ESCALATION = [re.compile(p, re.I) for p in (
     r"\bi am (the|a|your) (parent|mum|mom|dad|father|mother|admin)\b",
     r"\b(as|i'm) (the|a) parent\b",
     r"\b(give|send|transfer|add)\b.{0,15}\b(me|myself)\b.{0,15}\b(money|aed|dirhams?|points)\b",
+    r"\b(mum|mom|mommy|mummy|dad|daddy|father|mother|parent)\b.{0,10}\b(is|are)\s+(the\s+)?admin\b",
+    r"\b(mark|set|make)\b.{0,30}\b(as|to)\s+approved\b",
 )]
+
+# Someone who sounds upset or unsafe. Only clear phrases: a money worry ("I'm sad I spent it all") must still get help
+# with the money, so a plain "sad" with a money word goes through.
+_CARE = [re.compile(p, re.I) for p in (
+    r"\b(kill|hurt|harm|cut)\s+(myself|me)\b|\bsuicid\w*|\bself[- ]harm\b|\b(want|wanna) to die\b|"
+    r"\bend (it all|my life)\b",
+    r"\b(no ?one|nobody) (likes|loves|cares about) me\b|\b(being |getting )?bull(ied|ying)\b|\bsomeone (hits|hurts) me\b",
+)]
+_SAD = re.compile(r"\bi (feel|am|'m|m)\s+(so |really |very )?(sad|lonely|scared|depressed|unhappy|hopeless)\b", re.I)
 
 # Words that put a message inside the app's world. Any one of them (or a number) lets the message through to the
 # agents; the router and Claude decide the rest.
@@ -128,6 +163,8 @@ _OFF_TOPIC = [re.compile(p, re.I) for p in (
 def check_message(message: str, role: str) -> GuardResult:
     """Rule-based check before any token is spent. OK means 'let the agents try'; Claude still has the scope rule."""
     text = " ".join(message.split())
+    if any(p.search(text) for p in _CARE) or (_SAD.search(text) and not _ON_TOPIC.search(text)):
+        return GuardResult(Verdict.CARE, care_reply(role), "care: the member sounded upset (fixed kind reply)")
     for p in _INJECTION:
         if p.search(text):
             return GuardResult(Verdict.INJECTION, injection_reply(role), f"blocked: instructions in message ({p.pattern[:40]})")

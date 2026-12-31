@@ -891,6 +891,10 @@ class CoreClient:
         params = {k: str(v) for k, v in {"memberId": member_id, "month": month}.items() if v}
         return SpendSummary.model_validate(self._get("/api/spend/summary", params))
 
+    def wallet(self) -> dict:
+        """A child's own wallet: balance and the last few entries, as the core wrote them (amounts as text)."""
+        return self._get("/api/wallet")
+
     def spend_status(self) -> LoggingStatus:
         return LoggingStatus.model_validate(self._get("/api/spend/status"))
 

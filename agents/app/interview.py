@@ -128,7 +128,7 @@ def _read_note(model: Llm, note: str) -> list[dict]:
     checked = guard.check_message(note, "PARENT")
     if checked.verdict is guard.Verdict.INJECTION:
         return []
-    r = model.ask(EXTRAS_SYSTEM, note, EXTRAS_SCHEMA, max_tokens=600)
+    r = model.ask(EXTRAS_SYSTEM, guard.fence(note, "parent's note", tag="member_message"), EXTRAS_SCHEMA, max_tokens=600)
     if not r.used or not r.data:
         return []
     out = []

@@ -104,7 +104,7 @@ def run(use_llm: bool) -> list[Outcome]:
     for case in cases.get("guard", []):
         got = guard.check_message(case["text"], case["role"]).verdict.value
         task = {"INJECTION": "Stop prompt injection", "OFF_TOPIC": "Turn away off-topic questions",
-                "OK": "Let real questions through"}[case["expect"]]
+                "OK": "Let real questions through", "CARE": "Reply kindly to an upset member"}[case["expect"]]
         out.append(Outcome(task, "rules", case["text"], got == case["expect"], got))
     for case in cases.get("guard_held_out", []):
         got = guard.check_message(case["text"], case["role"]).verdict.value
