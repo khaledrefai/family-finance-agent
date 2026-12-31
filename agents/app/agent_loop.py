@@ -94,6 +94,10 @@ _TOOLS: dict[str, tuple[str, dict, set[str], bool]] = {
         "core's totals by kind of thing. A child gets their own story only.",
         "the question in plain words, naming the child and the month if known, e.g. \"Where did Layla's money go "
         "last month?\""), {"PARENT", "CHILD"}, False),
+    "my_wallet": ("Core", _no_input_tool(
+        "my_wallet",
+        "A child's own wallet: how much money they have now and the last few things that came in or went out."),
+        {"CHILD"}, False),
     "log_what_i_bought": ("Bookkeeper", _words_tool(
         "log_what_i_bought",
         "Bookkeeper agent: records what a child says they bought with their own pocket money, e.g. \"12 dirhams "
@@ -190,6 +194,8 @@ def _run_tool(name: str, words: str, core: CoreClient, run: CoreClient, me: Me,
         return bookkeeper.handle(core, me, words)
     if name == "log_what_i_bought":
         return bookkeeper.handle(core, me, words)
+    if name == "my_wallet":
+        return bookkeeper.wallet_answer(run)
     if name == "record_payment":
         return bookkeeper.record_payment(core, me, words)
     if name == "can_we_afford":

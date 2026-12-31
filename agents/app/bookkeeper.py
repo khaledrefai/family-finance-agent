@@ -25,6 +25,25 @@ _QUESTION = re.compile(r"\bwhere\b.*\b(money|spend|spent)\b|\bwhere (did|does|do
                        r"\bspending\b|\bspent\b.*\?|\bmoney go\b|\bmoney went\b", re.I)
 
 
+# A child asking what is in their wallet ("how much money do I have?")
+BALANCE_QUESTION = re.compile(r"\bhow much\b.{0,20}\b(do i have|have i got|is (in )?my wallet|i have left|left in my)\b|"
+                              r"\bmy (wallet|balance)\b|\bwhat'?s in my wallet\b", re.I)
+
+
+def wallet_answer(core: CoreClient) -> str:
+    """'How much money do I have?' for a child: the core's own figures, word for word (no arithmetic here)."""
+    try:
+        w = core.wallet()
+    except CoreError as e:
+        return f"I couldn't open your wallet just now. {e.detail}."
+    text = f"You have {w['balance']['text']} in your wallet"
+    text += " (demo money)." if w.get("demoMoney") else "."
+    recent = [f"{r['amount']['text']} {r['description'].replace(' (demo money)', '')}" for r in (w.get("recent") or [])[:3]]
+    if recent:
+        text += " Latest: " + "; ".join(recent) + "."
+    return text
+
+
 def today_in_uae() -> date:
     return datetime.now(UAE).date()
 

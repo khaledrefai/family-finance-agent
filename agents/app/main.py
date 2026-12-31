@@ -34,7 +34,10 @@ async def _lifespan(_app: FastAPI):
         yield
 
 
-app = FastAPI(title="Family Finance Coach - agent service", version="0.1.0", lifespan=_lifespan)
+# No public API pages: the web server forwards /agent/* here, so /docs and /openapi.json would show every endpoint
+# to anyone on the internet.
+app = FastAPI(title="Family Finance Coach - agent service", version="0.1.0", lifespan=_lifespan,
+              docs_url=None, redoc_url=None, openapi_url=None)
 
 
 class ChatIn(BaseModel):
@@ -99,8 +102,7 @@ def chat(body: ChatIn, core: CoreClient = Depends(core_for_caller)) -> ChatOut:
         _audit_blocked(core, message, checked)
         return ChatOut(agent="guard", reply=checked.reply, steps=[StepOut(
             agent="Guard", tool="safety check", said=message[:300], ok=False,
-            result=("Stopped: the message tried to change the agent's rules." if checked.verdict is guard.Verdict.INJECTION
-                    else "Not about the family's money or the app, so no agent was called."))])
+            result=_GUARD_STEP[checked.verdict])])
     again = agent_loop.cached_answer(me, message)
     if again is not None:  # the same words a few seconds ago (a double tap): the same answer, no second run
         return ChatOut(agent=again.agent, reply=again.reply, planned=True,
@@ -122,6 +124,20 @@ def chat(body: ChatIn, core: CoreClient = Depends(core_for_caller)) -> ChatOut:
         steps.append(StepOut(agent="Bookkeeper", tool="record_payment", said=message[:300], result=result["reply"],
                              changes=True, refs=refs))
     return ChatOut(agent=agent, reply=result["reply"], steps=steps)
+
+
+def _stopped(text: str, role: str) -> str | None:
+    """The search boxes (prices, outings, dinners) get the same front door as Chat for tricks and upset messages.
+    Off-topic words are left alone there: the box itself says what it is for, and a search finds nothing."""
+    checked = guard.check_message(text, role)
+    return checked.reply if checked.verdict in (guard.Verdict.INJECTION, guard.Verdict.CARE) else None
+
+
+_GUARD_STEP = {
+    guard.Verdict.INJECTION: "Stopped: the message tried to change the agent's rules.",
+    guard.Verdict.OFF_TOPIC: "Not about the family's money or the app, so no agent was called.",
+    guard.Verdict.CARE: "The message sounded upset, so a kind fixed reply pointed to a trusted person. No agent was called.",
+}
 
 
 def _audit_blocked(core: CoreClient, message: str, checked: "guard.GuardResult") -> None:
@@ -150,7 +166,10 @@ def read(doc_id: UUID, core: CoreClient = Depends(core_for_caller)) -> ReadOut:
 @app.post("/prices", response_model=PricesOut)
 def prices(body: PricesIn, core: CoreClient = Depends(core_for_caller)) -> PricesOut:
     """'Wireless headphones' -> the shops' prices. The Shopper reads the words; the core searches, ranks and checks."""
-    intent, comparison, reply = shopper.compare(core, core.me(), body.text[:300], None, body.requesterId,
+    me = core.me()
+    if (stopped := _stopped(body.text[:300], me.role.value)) is not None:
+        return PricesOut(intent=None, comparison=None, reply=stopped)
+    intent, comparison, reply = shopper.compare(core, me, body.text[:300], None, body.requesterId,
                                                 body.paidFromAccountId)
     return PricesOut(intent=intent.model_dump(exclude_none=True, mode="json") if intent else None,
                      comparison=comparison, reply=reply)
@@ -170,7 +189,10 @@ class OutingsOut(BaseModel):
 def plan_outings(body: OutingsIn, core: CoreClient = Depends(core_for_caller)) -> OutingsOut:
     """'Something free this weekend' -> outings that fit the fun budget. The Planner reads; the core prices and checks."""
     when = body.when if body.when in ("THIS_MONTH", "NEXT_MONTH") else None
-    plan, reply = outings.plan(core, core.me(), body.text[:300] or "cheaper outings", None, when)
+    me = core.me()
+    if (stopped := _stopped(body.text[:300], me.role.value)) is not None:
+        return OutingsOut(plan=None, reply=stopped)
+    plan, reply = outings.plan(core, me, body.text[:300] or "cheaper outings", None, when)
     return OutingsOut(plan=plan, reply=reply)
 
 
@@ -187,7 +209,10 @@ class MealsOut(BaseModel):
 @app.post("/meals", response_model=MealsOut)
 def plan_meals(body: MealsIn, core: CoreClient = Depends(core_for_caller)) -> MealsOut:
     """'Dinners this week, Tuesday is busy' -> the week's dinners and shopping list. The Planner reads; the core plans."""
-    plan, reply = meals.plan(core, core.me(), body.text[:300] or "plan this week's dinners", None,
+    me = core.me()
+    if (stopped := _stopped(body.text[:300], me.role.value)) is not None:
+        return MealsOut(plan=None, reply=stopped)
+    plan, reply = meals.plan(core, me, body.text[:300] or "plan this week's dinners", None,
                              body.deliveryDays[:7] if body.deliveryDays is not None else None)
     return MealsOut(plan=plan, reply=reply)
 

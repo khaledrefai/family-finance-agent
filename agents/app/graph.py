@@ -83,7 +83,12 @@ _KID_ASKED = ("Nice! So it counts, ask for it in the app: tap \"I want something
 
 
 # A child asking for something ("can I buy...") goes to the Gatekeeper even if it has a price in it
-_ASKING = re.compile(r"\b(can i|could i|may i|i want|i wanna|please|buy me)\b", re.I)
+_ASKING = re.compile(r"\b(can i|could i|may i|i want|i wanna|please|buy me|let me|lemme)\b", re.I)
+
+# Questions and sums are never written down as spending, even with a number in them ("what is 25 times 4"). With the
+# AI off this is the only thing between a child's question and a payment in their wallet.
+_NOT_A_LOG = re.compile(r"^\s*(what|how|who|why|when|which|is|are|do|does|should|will|would|tell me)\b|\?\s*$|"
+                        r"\b(times|plus|minus|divided by|multiplied by)\b", re.I)
 
 
 # A parent asking how the month is going. With the AI off, the Planner answers from the core's budget figures, and the
@@ -114,7 +119,11 @@ def month_answer(core) -> str:
 def is_spend_log(state: ChatState) -> bool:
     text = state.get("message", "")
     return (state.get("role") == "CHILD" and looks_like_spend(text) and not _ASKING.search(text)
-            and not calculator.is_calculator_question(text))
+            and not _NOT_A_LOG.search(text) and not calculator.is_calculator_question(text))
+
+
+def is_balance_question(state: ChatState) -> bool:
+    return state.get("role") == "CHILD" and bool(bookkeeper.BALANCE_QUESTION.search(state.get("message", "")))
 
 
 def is_parent_payment(state: ChatState) -> bool:
@@ -126,7 +135,7 @@ def is_parent_payment(state: ChatState) -> bool:
 
 def route_message(state: ChatState) -> ChatState:
     text = state.get("message", "").lower()
-    if bookkeeper.is_spend_question(text) or is_spend_log(state):
+    if bookkeeper.is_spend_question(text) or is_spend_log(state) or is_balance_question(state):
         return {"agent": Agent.BOOKKEEPER}
     if state.get("role") == "PARENT" and rules.is_rule_text(text):
         return {"agent": Agent.GATEKEEPER}
@@ -166,6 +175,8 @@ def bookkeeper_node(state: ChatState, config: RunnableConfig) -> ChatState:
     if core is not None and me is not None and is_parent_payment(state):
         done = bookkeeper.record_payment(core, me, message)
         return {"reply": done.reply, "refs": [str(p.id) for p in done.payments]}
+    if core is not None and me is not None and is_balance_question({"message": message, "role": me.role.value}):
+        return {"reply": bookkeeper.wallet_answer(core)}
     if core is not None and me is not None and (bookkeeper.is_spend_question(message) or is_spend_log(state)):
         return {"reply": bookkeeper.handle(core, me, message)}
     if core is not None and me is not None and me.role.value == "PARENT" and _FINDINGS.search(message):

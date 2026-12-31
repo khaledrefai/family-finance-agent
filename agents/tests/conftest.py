@@ -92,6 +92,16 @@ class FakeCore:
                                              "familyName": "The Haddad Family (demo)", "currency": "AED"})
         if path == "/api/family/members":
             return httpx.Response(200, json=MEMBERS)
+        if path == "/api/wallet":
+            if self.who["role"] != "CHILD":
+                return httpx.Response(404, json={"detail": "Only a child has a wallet"})
+            return httpx.Response(200, json={"memberId": self.who["id"], "name": self.who["displayName"],
+                                             "balance": {"minor": 40100, "currency": "AED", "text": "AED 401"},
+                                             "demoMoney": True, "recent": [
+                {"kind": "PAYMENT", "amount": {"minor": -1200, "currency": "AED", "text": "-AED 12"},
+                 "description": "Bookshop (demo money)", "at": "2026-12-31T13:12:49Z"},
+                {"kind": "POCKET_MONEY", "amount": {"minor": 10000, "currency": "AED", "text": "AED 100"},
+                 "description": "Weekly pocket money (demo money)", "at": "2026-12-27T05:00:00Z"}]})
         if path == "/api/accounts" and request.method == "GET":
             if self.who["role"] != "PARENT":
                 return httpx.Response(403, json={"detail": "Only a parent can see the family's accounts"})
