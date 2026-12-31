@@ -108,6 +108,19 @@ class MatchingAndFindingsTest {
     }
 
     @Test
+    void monthly_giving_and_pocket_money_are_not_subscriptions() {
+        UUID cash = UUID.randomUUID();
+        List<Payment> p = List.of(
+                new Payment(UUID.randomUUID(), VISA, "ENBD", TODAY.minusDays(89), 20000, MerchantKey.of("Monthly sadaqa"), "Monthly sadaqa", "CHARITY"),
+                new Payment(UUID.randomUUID(), VISA, "ENBD", TODAY.minusDays(59), 20000, MerchantKey.of("Monthly sadaqa"), "Monthly sadaqa", "CHARITY"),
+                new Payment(UUID.randomUUID(), VISA, "ENBD", TODAY.minusDays(29), 20000, MerchantKey.of("Monthly sadaqa"), "Monthly sadaqa", "CHARITY"),
+                new Payment(UUID.randomUUID(), cash, "Cash", TODAY.minusDays(70), 30000, MerchantKey.of("Pocket money for Layla"), "Pocket money for Layla", "POCKET_MONEY"),
+                new Payment(UUID.randomUUID(), cash, "Cash", TODAY.minusDays(40), 30000, MerchantKey.of("Pocket money for Layla"), "Pocket money for Layla", "POCKET_MONEY"),
+                new Payment(UUID.randomUUID(), cash, "Cash", TODAY.minusDays(10), 30000, MerchantKey.of("Pocket money for Layla"), "Pocket money for Layla", "POCKET_MONEY"));
+        assertThat(FindingsEngine.find(p, List.of(), Set.of(), TODAY, "AED")).isEmpty();
+    }
+
+    @Test
     void no_subscription_when_listed_stopped_too_few_or_not_monthly() {
         List<Payment> du = List.of(pay(72, 45000, "DU TELECOM"), pay(42, 45000, "DU"), pay(12, 45000, "DU TELECOM"));
         assertThat(FindingsEngine.find(du, List.of("du home and mobile"), Set.of(), TODAY, "AED")).isEmpty();

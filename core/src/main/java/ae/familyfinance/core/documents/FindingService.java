@@ -114,14 +114,15 @@ public class FindingService {
         String cur = db.sql("SELECT currency FROM family WHERE id = ?").param(family).query(String.class).single();
         List<Payment> payments = db.sql("""
                 SELECT t.id, t.paid_from_account_id, a.label, t.occurred_on, t.amount_minor, coalesce(t.merchant, t.description),
-                       t.description
+                       t.description, t.category
                 FROM ledger_transaction t JOIN money_account a ON a.id = t.paid_from_account_id
                 WHERE t.family_id = ? AND t.direction = 'DEBIT' AND t.duplicate_of_id IS NULL
                   AND t.transfer_to_account_id IS NULL AND t.occurred_on >= ?
                 ORDER BY t.occurred_on, t.created_at, t.id
                 """).params(family, today.minusDays(LOOK_BACK_DAYS))
                 .query((rs, n) -> new Payment(rs.getObject(1, UUID.class), rs.getObject(2, UUID.class), rs.getString(3),
-                        rs.getObject(4, LocalDate.class), rs.getLong(5), MerchantKey.of(rs.getString(6)), rs.getString(7)))
+                        rs.getObject(4, LocalDate.class), rs.getLong(5), MerchantKey.of(rs.getString(6)), rs.getString(7),
+                        rs.getString(8)))
                 .list();
         List<String> commitments = db.sql("SELECT name FROM commitment WHERE family_id = ? AND status <> 'ARCHIVED'")
                 .param(family).query(String.class).list();
