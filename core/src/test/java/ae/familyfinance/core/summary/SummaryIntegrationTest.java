@@ -38,6 +38,9 @@ class SummaryIntegrationTest extends PostgresIntegrationTest {
     void clean() {
         jdbc.update("DELETE FROM app_setting WHERE key LIKE 'summary:%'");
         jdbc.update("DELETE FROM family_event WHERE kind = 'MONTH_SUMMARY'");
+        // The seed's lesson stars (2 each) are removed by LessonIntegrationTest too, so the star counts here would
+        // depend on which test class ran first. Removing them here makes them the same in any order.
+        jdbc.update("DELETE FROM points_entry WHERE reason LIKE 'Money lesson:%'");
     }
 
     private String login(String username) throws Exception {
