@@ -4,7 +4,7 @@ import java.util.List;
 import java.util.Optional;
 
 /**
- * The camel's money lessons for kids: six short, fixed lessons about saving and spending. Each has a few small cards to
+ * The camel's money lessons for kids: seven short, fixed lessons about saving and spending. Each has a few small cards to
  * read, one question with two or three answers, and a "try it" step that sends the kid to the part of the app where
  * they can do what the lesson says. Written by people, not an agent, so a child always reads the same, checked words.
  * The numbers in the questions are part of the lesson text, never the family's money.
@@ -14,8 +14,8 @@ public final class LessonCatalogue {
     /** Stars for finishing a lesson, given once: the first time its question is answered right. */
     public static final int STARS = 2;
 
-    /** Where "Try it" goes in the kid app: Ask (what I bought, what I want), my goal on Home, or nowhere. */
-    public enum TryIt { BOUGHT, WANT, GOAL, NONE }
+    /** Where "Try it" goes in the kid app: Ask (what I bought, what I want), my goal on Home, my silver jar, or nowhere. */
+    public enum TryIt { BOUGHT, WANT, GOAL, SILVER, NONE }
 
     public record Lesson(String key, String title, String art, List<String> cards, String question,
                          List<String> choices, int answer, String right, String wrong, String tryIt, TryIt tryWhere) {
@@ -75,7 +75,19 @@ public final class LessonCatalogue {
                     List.of("Helping other people", "Nothing really"), 0,
                     "That's right. Even a small gift can help someone a lot.",
                     "Sharing does a lot of good. Try again.",
-                    "Talk with your parents about a way your family can share.", TryIt.NONE));
+                    "Talk with your parents about a way your family can share.", TryIt.NONE),
+            // khaled 2026-12-31: encourage kids to save by buying a silver ounce. About the saving habit and patience;
+            // it never says silver goes up, or that it is a way to get rich.
+            new Lesson("silver", "Saving for a silver coin", "coin",
+                    List.of("Silver is a shiny metal. A 1-ounce silver coin weighs about 31 grams.",
+                            "You can save for one, a little each week, in your silver jar. When it is full, a parent buys the coin for you.",
+                            "The price of silver changes every day. It can go up, and it can go down."),
+                    "This week the silver price went down a little. What does that mean for your coin?",
+                    List.of("It is worth a bit less today, and the price can change again", "My coin has gone away",
+                            "Silver always goes up, so it doesn't matter"), 0,
+                    "Yes. Your coin is still yours. Its price moves up and down, and you keep it for the long run.",
+                    "Not quite. The coin stays yours, but its price can go up or down. Try again.",
+                    "Open your silver jar and put a little in.", TryIt.SILVER));
 
     private LessonCatalogue() {
     }
