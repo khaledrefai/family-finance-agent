@@ -20,7 +20,8 @@ import java.util.UUID;
  * <ul>
  *   <li>a double charge: the same card or account, the same day, the same amount, the same shop, twice;</li>
  *   <li>a subscription nobody listed: the same amount to the same shop about once a month, at least
- *       {@link #MIN_MONTHS} times, still going, and not on the commitments list.</li>
+ *       {@link #MIN_MONTHS} times, still going, and not on the commitments list (giving and pocket money don't count:
+ *       see {@link #NOT_SUBSCRIPTIONS}).</li>
  * </ul>
  * Each finding has a stable key, so a parent's answer ("both are right", "ignore") hides it for good.
  * Pure: the service loads the payments; every amount in the words comes from {@link Money}.
@@ -35,9 +36,19 @@ public final class FindingsEngine {
 
     public enum Kind { DUPLICATE, SUBSCRIPTION }
 
-    /** A payment in the ledger, from an account or card. */
+    /**
+     * Money the family chose to give, not a service it signed up for: a monthly sadaqa or a child's monthly pocket
+     * money is planned on purpose (Giving bucket, Family tab), so it is never shown as a "subscription nobody listed".
+     */
+    static final Set<String> NOT_SUBSCRIPTIONS = Set.of("CHARITY", "POCKET_MONEY");
+
+    /** A payment in the ledger, from an account or card. {@code category} may be null (not known). */
     public record Payment(UUID id, UUID accountId, String accountLabel, LocalDate on, long minor, String merchantKey,
-                          String description) {
+                          String description, String category) {
+        public Payment(UUID id, UUID accountId, String accountLabel, LocalDate on, long minor, String merchantKey,
+                       String description) {
+            this(id, accountId, accountLabel, on, minor, merchantKey, description, null);
+        }
     }
 
     /**
@@ -91,7 +102,7 @@ public final class FindingsEngine {
                                        String currency) {
         Map<String, List<Payment>> byShopAndAmount = new LinkedHashMap<>();
         for (Payment p : payments) {
-            if (p.merchantKey() != null && p.accountId() != null) {
+            if (p.merchantKey() != null && p.accountId() != null && (p.category() == null || !NOT_SUBSCRIPTIONS.contains(p.category()))) {
                 byShopAndAmount.computeIfAbsent(first(p.merchantKey()) + ":" + p.minor(), k -> new ArrayList<>()).add(p);
             }
         }
