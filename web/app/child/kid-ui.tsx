@@ -286,7 +286,19 @@ export function Avatar({ name }: { name: string }) {
   return <span className="avatar" aria-hidden="true">{name.slice(0, 1)}</span>;
 }
 
-// A small drawing for each money lesson (the core names it: scale, jar, clock, tag, coins, heart).
+// A silver coin with a little camel on it, for the silver jar. Not a real coin's design.
+export function SilverCoin({ size = 72 }: { size?: number }) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 64 64" aria-hidden="true" className="silver-coin">
+      <circle cx="32" cy="32" r="28" fill="#cfd6de" stroke="var(--kid-line)" strokeWidth="3" />
+      <circle cx="32" cy="32" r="21" fill="#e9edf1" stroke="#8a96a3" strokeWidth="2" />
+      <path d="M20 40c2-6 5-8 8-8 1-4 3-6 5-6s3 2 3 4c2 0 4 1 5 4l3 1-1 2h-3v5h-2v-5h-9v5h-2v-5h-2l-1 3h-2z" fill="#8a96a3" />
+      <path d="M18 18l5 3M46 18l-4 4" stroke="#fff" strokeWidth="2.5" strokeLinecap="round" opacity="0.8" />
+    </svg>
+  );
+}
+
+// A small drawing for each money lesson (the core names it: scale, jar, clock, tag, coins, heart, coin).
 export function LessonArt({ art, size = 56 }: { art: string; size?: number }) {
   const line = "var(--kid-line)";
   return (
@@ -331,6 +343,13 @@ export function LessonArt({ art, size = 56 }: { art: string; size?: number }) {
           <ellipse cx="42" cy="34" rx="10" ry="4" fill="var(--kid-sun)" stroke={line} strokeWidth="2.5" />
           <ellipse cx="42" cy="28" rx="10" ry="4" fill="var(--kid-sun)" stroke={line} strokeWidth="2.5" />
           <path d="M30 16l6 0M33 13v6" stroke={line} strokeWidth="2.5" strokeLinecap="round" />
+        </>
+      )}
+      {art === "coin" && (
+        <>
+          <circle cx="32" cy="33" r="17" fill="#cfd6de" stroke={line} strokeWidth="2.5" />
+          <circle cx="32" cy="33" r="11" fill="#e9edf1" stroke="#8a96a3" strokeWidth="2" />
+          <path d="M26 27l4 2" stroke="#fff" strokeWidth="2.5" strokeLinecap="round" />
         </>
       )}
       {art === "heart" && (

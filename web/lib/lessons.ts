@@ -5,7 +5,7 @@
 
 import { call } from "./api";
 
-export type TryWhere = "BOUGHT" | "WANT" | "GOAL" | "NONE";
+export type TryWhere = "BOUGHT" | "WANT" | "GOAL" | "SILVER" | "NONE";
 
 export interface Lesson {
   key: string; title: string; art: string; cards: string[]; question: string; choices: string[];
@@ -31,6 +31,7 @@ export function tryHref(where: TryWhere): string | null {
     case "BOUGHT": return "/child/ask?do=bought";
     case "WANT": return "/child/ask?do=want";
     case "GOAL": return "/child";
+    case "SILVER": return "/child/silver";
     default: return null;
   }
 }

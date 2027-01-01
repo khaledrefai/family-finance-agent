@@ -8,7 +8,7 @@ import { Loading } from "../../ui";
 import { useSession } from "../../use-session";
 import { BuddySays, Camel, LessonArt, SmallStar } from "../kid-ui";
 
-// Money school with the camel: six short lessons about saving and spending. A lesson is a few small cards, read one
+// Money school with the camel: seven short lessons about saving and spending. A lesson is a few small cards, read one
 // at a time, then one question with big answer buttons. The core checks the answer: the first right answer finishes
 // the lesson and gives its stars; a wrong one just says "try again", never a telling-off. Every lesson ends with a
 // "Try it" step into the real app (Chat, or my goal), so the kid does what they just learned with their own money.

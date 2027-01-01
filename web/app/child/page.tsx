@@ -10,11 +10,12 @@ import { outingsApi, SavedPlan } from "@/lib/outings";
 import { kids } from "@/lib/sample";
 import { KidMonth, summaryApi } from "@/lib/summary";
 import { Lessons, lessonsApi } from "@/lib/lessons";
+import { Silver, silverApi } from "@/lib/silver";
 import { Chit } from "../chit";
 import { NotifyCard } from "../live-ui";
 import { Loading, StackBar } from "../ui";
 import { useSession } from "../use-session";
-import { artFor, Avatar, BuddySays, Camel, GoalArt, GoalJar, LessonArt, SmallStar } from "./kid-ui";
+import { artFor, Avatar, BuddySays, Camel, GoalArt, GoalJar, LessonArt, SilverCoin, SmallStar } from "./kid-ui";
 
 // Kid Home, in the order a kid needs it: my goal jar and my wallet first, then today's money lesson, the camel's
 // nudge and my requests; the family's plans and the feedback card come after.
@@ -40,8 +41,11 @@ export default function ChildHome() {
   useEffect(() => {
     if (me) lessonsApi.mine().then(setLessons).catch(() => {});
   }, [me]);
+  // My silver jar: an invitation to save for a coin, or how full the jar is
+  const [silver, setSilver] = useState<Silver | null>(null);
   const loadMonth = useCallback(() => {
     summaryApi.kid().then(setMonth).catch(() => {});
+    silverApi.mine().then(setSilver).catch(() => {});
     call<PocketSummary>("/api/spend/summary").then(setPocket).catch(() => {});
   }, []);
   useEffect(() => {
@@ -169,6 +173,32 @@ export default function ChildHome() {
             <span aria-hidden="true">›</span>
           </Link>
         )
+      )}
+
+      {silver?.price && (
+        <Link href="/child/silver" className="card lesson-today" aria-label="My silver jar">
+          <SilverCoin size={young ? 64 : 56} />
+          <span style={{ flex: 1, display: "grid", gap: 2 }}>
+            <span className="label" style={{ margin: 0 }}>{silver.ounces > 0 ? "My silver" : "Save for a silver coin"}</span>
+            <span className="card-title">
+              {silver.jar?.ready
+                ? "My silver jar is full!"
+                : silver.jar
+                  ? `${silver.jar.percent}% of a silver coin`
+                  : silver.ounces > 0
+                    ? `${silver.ounces === 1 ? "1 coin" : `${silver.ounces} coins`}, start the next one`
+                    : `A 1-ounce coin is ${silver.price.perOunce.text}`}
+            </span>
+            <span className="muted">
+              {silver.jar
+                ? `${silver.jar.saved.text} saved`
+                : silver.weeksForOne !== null
+                  ? `About ${silver.weeksForOne} weeks of pocket money, a little at a time`
+                  : "A little at a time, in your silver jar"}
+            </span>
+          </span>
+          <span aria-hidden="true">›</span>
+        </Link>
       )}
 
       {nudge && (

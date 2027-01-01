@@ -89,6 +89,9 @@ public class PlaceService {
                     List.of("amount_minor"), List.of()),
             new Columns("gold_holding", DIRECT, List.of("paid_minor"), List.of()),
             new Columns("gold_price", DIRECT, List.of("per_gram_minor"), List.of()),
+            new Columns("silver_price", DIRECT, List.of("per_ounce_minor"), List.of()),
+            new Columns("silver_jar", DIRECT, List.of(), List.of("saved_minor")),
+            new Columns("silver_coin", DIRECT, List.of("paid_minor"), List.of("from_jar_minor")),
             new Columns("fresh_start", DIRECT, List.of(),
                     List.of("money_now_minor", "unplaced_minor", "must_pay_minor", "left_minor")),
             new Columns("fresh_start_line", "fresh_start_id IN (SELECT id FROM fresh_start WHERE family_id = :family)",
@@ -99,7 +102,7 @@ public class PlaceService {
 
     /** Tables with their own currency column for the family's rows. */
     private static final List<String> CURRENCY_TABLES = List.of("ledger_transaction", "commitment", "income", "budget",
-            "spending_request", "goal", "money_account", "gold_holding", "gold_price", "fresh_start", "demo_order");
+            "spending_request", "goal", "money_account", "gold_holding", "gold_price", "silver_price", "silver_jar", "silver_coin", "fresh_start", "demo_order");
 
     private static final String SIGNED_WALLET = "wallet_id IN (SELECT id FROM demo_wallet WHERE family_id = :family)";
 

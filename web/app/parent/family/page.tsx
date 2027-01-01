@@ -9,6 +9,7 @@ import { FoodProfile, mealsApi } from "@/lib/meals";
 import { kids } from "@/lib/sample";
 import { KidMonth, summaryApi } from "@/lib/summary";
 import { KidLessons, lessonsApi } from "@/lib/lessons";
+import { KidsSilver } from "./silver";
 import { AgentChat } from "../../agent-chat";
 import { MemberForm } from "../../member-form";
 import { NotifyCard } from "../../live-ui";
@@ -129,7 +130,7 @@ export default function FamilyPage() {
         <section className="card" style={{ display: "grid", gap: 8 }} aria-label="What the kids are learning">
           <p className="card-title" style={{ margin: 0 }}>What the kids are learning</p>
           <p className="muted" style={{ margin: 0 }}>
-            Six one-minute money lessons in the kids&apos; Learn tab: needs and wants, saving first, waiting a day, comparing prices, small spends and sharing.
+            Seven one-minute money lessons in the kids&apos; Learn tab: needs and wants, saving first, waiting a day, comparing prices, small spends, sharing and saving for a silver coin.
           </p>
           <div className="rows">
             {learning.map((k) => (
@@ -144,6 +145,8 @@ export default function FamilyPage() {
           </div>
         </section>
       )}
+
+      <KidsSilver />
 
       <section className="stack" style={{ gap: 10 }}>
         <div className="row" style={{ padding: 0, alignItems: "baseline" }}>
