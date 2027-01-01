@@ -88,7 +88,9 @@ class FreshStartIntegrationTest extends PostgresIntegrationTest {
         assertThat(accounts.get(0).at("/balance/minor").asLong()).isEqualTo(500_000);
         JsonNode budgets = read(mvc.perform(get("/api/budgets").header("Authorization", t)).andExpect(status().isOk()));
         assertThat(budgets.toString()).doesNotContain("UNPLACED");
-        assertThat(budgets.at("/spent/minor").asLong()).isEqualTo(50_000);
+        // The AED 500 counts in this month's budgets only if 3 days ago was this month (not on the 1st to 3rd)
+        boolean paidThisMonth = today.minusDays(3).getMonth() == today.getMonth();
+        assertThat(budgets.at("/spent/minor").asLong()).isEqualTo(paidThisMonth ? 50_000 : 0);
 
         // Spending after the start counts against the fresh plan
         postJson("/api/payments", t, """
