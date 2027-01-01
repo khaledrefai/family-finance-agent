@@ -194,7 +194,9 @@ class SummaryIntegrationTest extends PostgresIntegrationTest {
         JsonNode again = read(mvc.perform(post("/api/alerts/check").param("summary", "true").header("Authorization", omar))
                 .andExpect(status().isOk()));
         assertThat(again.get("sent").toString()).doesNotContain("so far");
-        assertThat(jdbc.queryForObject("SELECT count(*) FROM family_event WHERE kind = 'MONTH_SUMMARY'", Integer.class))
-                .isEqualTo(1);
+        // Only the "so far" one counts: on the 1st from 8 am the check also sends last month's summary, once
+        assertThat(jdbc.queryForObject("""
+                SELECT count(*) FROM family_event WHERE kind = 'MONTH_SUMMARY' AND dedupe_key LIKE 'summary-now:%'
+                """, Integer.class)).isEqualTo(1);
     }
 }

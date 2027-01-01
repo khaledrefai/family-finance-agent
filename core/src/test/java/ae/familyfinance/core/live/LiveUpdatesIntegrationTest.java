@@ -218,10 +218,11 @@ class LiveUpdatesIntegrationTest extends PostgresIntegrationTest {
                 WHERE e.dedupe_key LIKE 'budget:ENTERTAINMENT:%' AND n.member_id = ?
                 """, String.class, DemoFamily.SARA);
         assertThat(body).contains("AED 325 over");
-        // Parents only; the kids never hear about the family's bills
+        // Parents only; the kids never hear about the family's bills. (On the 1st from 8 am the check also sends last
+        // month's family summary, which the kids do get, in their own version.)
         assertThat(jdbc.queryForObject("""
                 SELECT count(*) FROM notification n JOIN family_event e ON e.id = n.event_id
-                WHERE e.dedupe_key IS NOT NULL AND n.member_id IN (?, ?)
+                WHERE e.dedupe_key IS NOT NULL AND e.kind <> 'MONTH_SUMMARY' AND n.member_id IN (?, ?)
                 """, Integer.class, DemoFamily.LAYLA, DemoFamily.ADAM)).isZero();
     }
 
